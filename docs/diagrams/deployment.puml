@@ -1,0 +1,163 @@
+
+@startuml
+
+title EventHub - Local Deployment Architecture
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+node "Developer Workstation\nWindows" {
+
+    artifact "Web Browser" as Browser
+
+    node "Docker Desktop" {
+
+        node "Docker Compose Network" {
+
+            node "frontend container" {
+                artifact "Angular / Web Server" as UI
+            }
+
+            node "api-gateway container" {
+                artifact "Spring Cloud Gateway" as GW
+            }
+
+            node "event-service container" {
+                artifact "Spring Boot Event Service" as Event
+            }
+
+            node "booking-service container" {
+                artifact "Spring Boot Booking Service" as Booking
+            }
+
+            node "payment-service container" {
+                artifact "Spring Boot Payment Service" as Payment
+            }
+
+            node "query-service container" {
+                artifact "Spring Boot Query Service" as Query
+            }
+
+            node "postgres container" {
+
+                database event_db as EDB
+                database booking_db as BDB
+                database payment_db as PDB
+                database query_db as QDB
+            }
+
+            node "rabbitmq container" {
+                component "RabbitMQ Broker" as MQ
+            }
+
+            node "payment-provider container" {
+                artifact "Mock Payment Provider" as Provider
+            }
+
+            node "FaaS Runtime" {
+                artifact "RabbitMQ Trigger" as Trigger
+                artifact "Ticket Generator Function" as FaaS
+            }
+
+            node "Notification Adapter" {
+                artifact "Notification Consumer" as NA
+            }
+
+            node "otel-collector container" {
+                artifact "OpenTelemetry Collector" as OTel
+            }
+
+            node "jaeger container" {
+                artifact "Jaeger" as Jaeger
+            }
+
+            node "prometheus container" {
+                artifact "Prometheus" as Prometheus
+            }
+
+            node "grafana container" {
+                artifact "Grafana" as Grafana
+            }
+        }
+
+        storage "PostgreSQL Volume" as PGVolume
+        storage "RabbitMQ Volume" as MQVolume
+        storage "Grafana Volume" as GVolume
+    }
+}
+
+cloud "Supabase Cloud" {
+
+    component "Auth" as Auth
+    database "Profiles Database" as Profiles
+    component "Private Storage" as Storage
+}
+
+Browser --> UI : HTTP :4200
+Browser --> GW : HTTP :8080
+
+UI --> GW : REST
+UI --> Auth : HTTPS
+UI --> Profiles : HTTPS
+
+GW --> Event : HTTP :8081
+GW --> Booking : HTTP :8082
+GW --> Payment : HTTP :8083
+GW --> Query : HTTP :8084
+
+Event --> EDB : JDBC :5432
+Booking --> BDB : JDBC :5432
+Payment --> PDB : JDBC :5432
+Query --> QDB : JDBC :5432
+
+Event <--> MQ : AMQP :5672
+Booking <--> MQ : AMQP :5672
+Payment <--> MQ : AMQP :5672
+MQ --> Query : AMQP :5672
+
+Payment --> Provider : HTTP :8090
+
+MQ --> Trigger
+Trigger --> FaaS
+FaaS --> Storage : HTTPS
+FaaS --> MQ
+
+MQ --> NA
+
+Booking --> Storage : HTTPS
+
+GW ..> OTel : OTLP
+Event ..> OTel
+Booking ..> OTel
+Payment ..> OTel
+Query ..> OTel
+FaaS ..> OTel
+
+OTel --> Jaeger : OTLP
+
+Prometheus ..> Event : Metrics
+Prometheus ..> Booking
+Prometheus ..> Payment
+Prometheus ..> Query
+Prometheus ..> GW
+
+Grafana --> Prometheus : HTTP :9090
+
+Browser --> Jaeger : HTTP :16686
+Browser --> Grafana : HTTP :3000
+
+EDB ..> PGVolume
+BDB ..> PGVolume
+PDB ..> PGVolume
+QDB ..> PGVolume
+
+MQ ..> MQVolume
+Grafana ..> GVolume
+
+note bottom
+Internal services communicate using Docker DNS.
+Secrets are supplied through environment variables.
+The exact FaaS runtime remains to be selected.
+end note
+
+@enduml

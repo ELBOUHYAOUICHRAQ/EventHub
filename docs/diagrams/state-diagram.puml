@@ -1,0 +1,167 @@
+
+@startuml
+
+title EventHub - Business State Machines
+
+skinparam shadowing false
+
+state "Event Lifecycle" as EventLifecycle {
+
+    state "DRAFT" as E_Draft
+    state "PENDING_APPROVAL" as E_Pending
+    state "APPROVED" as E_Approved
+    state "PUBLISHED" as E_Published
+    state "SUSPENDED" as E_Suspended
+    state "CANCELLED" as E_Cancelled
+    state "COMPLETED" as E_Completed
+
+    [*] --> E_Draft
+
+    E_Draft --> E_Pending : Submit
+    E_Pending --> E_Approved : Approve
+    E_Pending --> E_Draft : Reject / Revise
+
+    E_Approved --> E_Published : Publish
+    E_Published --> E_Suspended : Suspend
+    E_Suspended --> E_Published : Resume
+
+    E_Draft --> E_Cancelled : Cancel
+    E_Pending --> E_Cancelled : Cancel
+    E_Approved --> E_Cancelled : Cancel
+    E_Published --> E_Cancelled : Cancel
+    E_Suspended --> E_Cancelled : Cancel
+
+    E_Published --> E_Completed : Event ends
+    E_Suspended --> E_Completed : Event ends
+
+    E_Cancelled --> [*]
+    E_Completed --> [*]
+}
+
+state "Reservation Lifecycle" as ReservationLifecycle {
+
+    state "HELD" as R_Held
+    state "PAYMENT_PENDING" as R_Pending
+    state "CONFIRMED" as R_Confirmed
+    state "RELEASED" as R_Released
+    state "EXPIRED" as R_Expired
+
+    [*] --> R_Held
+
+    R_Held --> R_Pending : StartReservationPayment
+    R_Held --> R_Expired : Deadline exceeded
+    R_Held --> R_Released : Cancel reservation
+
+    R_Pending --> R_Confirmed : Payment confirmed
+    R_Pending --> R_Released : Definitive failure\nor safe compensation
+
+    R_Confirmed --> [*]
+    R_Released --> [*]
+    R_Expired --> [*]
+}
+
+state "Order Lifecycle" as OrderLifecycle {
+
+    state "PENDING" as O_Pending
+    state "RESERVED" as O_Reserved
+    state "PAYMENT_PENDING" as O_Payment
+    state "PAYMENT_UNKNOWN" as O_Unknown
+    state "CONFIRMED" as O_Confirmed
+    state "FAILED" as O_Failed
+    state "EXPIRED" as O_Expired
+    state "CANCELLATION_PENDING" as O_CancelPending
+    state "CANCELLED" as O_Cancelled
+    state "REFUND_PENDING" as O_RefundPending
+    state "REFUNDED" as O_Refunded
+
+    [*] --> O_Pending
+
+    O_Pending --> O_Reserved : Seats reserved
+    O_Pending --> O_Failed : Reservation rejected
+
+    O_Reserved --> O_Expired : Reservation expired
+    O_Reserved --> O_Payment : Payment started
+    O_Reserved --> O_CancelPending : Cancel request
+
+    O_Payment --> O_Confirmed : Payment and seats confirmed
+    O_Payment --> O_Failed : Payment failed and seats released
+    O_Payment --> O_Unknown : Timeout
+
+    O_Unknown --> O_Confirmed : Success and seats confirmed
+    O_Unknown --> O_Failed : Failure and seats released
+
+    O_Payment --> O_RefundPending : Confirmation impossible
+    O_Unknown --> O_RefundPending : Paid but cannot confirm
+
+    O_Confirmed --> O_CancelPending : Eligible cancellation
+
+    O_CancelPending --> O_Cancelled : No refund required
+    O_CancelPending --> O_RefundPending : Refund required
+
+    O_RefundPending --> O_Refunded : Refund completed
+
+    O_Failed --> [*]
+    O_Expired --> [*]
+    O_Cancelled --> [*]
+    O_Refunded --> [*]
+}
+
+state "Payment Lifecycle" as PaymentLifecycle {
+
+    state "PENDING" as P_Pending
+    state "PROCESSING" as P_Processing
+    state "SUCCEEDED" as P_Succeeded
+    state "FAILED" as P_Failed
+    state "UNKNOWN" as P_Unknown
+    state "PARTIALLY_REFUNDED" as P_Partial
+    state "REFUNDED" as P_Refunded
+
+    [*] --> P_Pending
+    P_Pending --> P_Processing
+
+    P_Processing --> P_Succeeded : Success
+    P_Processing --> P_Failed : Definitive failure
+    P_Processing --> P_Unknown : Timeout
+
+    P_Unknown --> P_Succeeded : Reconciled success
+    P_Unknown --> P_Failed : Reconciled failure
+
+    P_Succeeded --> P_Partial : Partial refund
+    P_Succeeded --> P_Refunded : Full refund
+    P_Partial --> P_Refunded : Remaining amount refunded
+
+    P_Failed --> [*]
+    P_Refunded --> [*]
+}
+
+state "Ticket Lifecycle" as TicketLifecycle {
+
+    state "ISSUED" as T_Issued
+    state "CHECKED_IN" as T_CheckedIn
+    state "CANCELLED" as T_Cancelled
+
+    [*] --> T_Issued
+
+    T_Issued --> T_CheckedIn : Valid check-in
+    T_Issued --> T_Cancelled : Cancellation
+
+    T_CheckedIn --> [*]
+    T_Cancelled --> [*]
+}
+
+state "Document Lifecycle" as DocumentLifecycle {
+
+    state "PENDING" as D_Pending
+    state "GENERATED" as D_Generated
+    state "FAILED" as D_Failed
+
+    [*] --> D_Pending
+
+    D_Pending --> D_Generated : PDF uploaded
+    D_Pending --> D_Failed : Generation error
+    D_Failed --> D_Pending : Retry
+
+    D_Generated --> [*]
+}
+
+@enduml

@@ -1,0 +1,150 @@
+
+@startuml
+
+title EventHub - Saga Failure and Compensation
+
+autonumber
+skinparam shadowing false
+
+participant "Booking Service\nSaga Orchestrator" as Booking
+database "booking_db" as BDB
+
+queue RabbitMQ as MQ
+
+participant "Event Service" as Event
+database "event_db" as EDB
+
+participant "Payment Service" as Payment
+database "payment_db" as PDB
+
+participant "Payment Provider" as Provider
+
+note over Booking,Event
+Seats are reserved and protected
+in PAYMENT_PENDING state.
+end note
+
+Booking ->> MQ : ProcessPayment
+MQ ->> Payment : ProcessPayment
+
+Payment -> PDB : Persist payment operation
+Payment -> Provider : Pay with idempotency key
+
+alt Definitive payment failure
+
+    Provider --> Payment : FAILURE
+    Payment -> PDB : Set FAILED
+    Payment ->> MQ : PaymentFailed
+
+    MQ ->> Booking : PaymentFailed
+    Booking -> BDB : Set Saga COMPENSATING
+
+    Booking ->> MQ : ReleaseSeats
+    MQ ->> Event : ReleaseSeats
+
+    Event -> EDB : Release capacity atomically
+    Event ->> MQ : SeatsReleased
+
+    MQ ->> Booking : SeatsReleased
+    Booking -> BDB : Append OrderFailed
+    Booking -> BDB : Set Saga COMPENSATED
+
+else Payment timeout
+
+    Payment -> PDB : Set UNKNOWN
+    Payment ->> MQ : PaymentUnknown
+
+    MQ ->> Booking : PaymentUnknown
+    Booking -> BDB : Append OrderPaymentUnknown
+    Booking -> BDB : Set WAITING_RECONCILIATION
+
+    Booking ->> MQ : ReconcilePayment
+    MQ ->> Payment : ReconcilePayment
+
+    Payment -> Provider : Query payment status
+
+    alt Provider confirms success
+
+        Provider --> Payment : SUCCESS
+        Payment -> PDB : Set SUCCEEDED
+        Payment ->> MQ : PaymentSucceeded
+        MQ ->> Booking : PaymentSucceeded
+
+        Booking ->> MQ : ConfirmReservation
+        MQ ->> Event : ConfirmReservation
+
+        alt Reservation can be confirmed
+
+            Event -> EDB : Confirm reserved inventory
+            Event ->> MQ : ReservationConfirmed
+            MQ ->> Booking : ReservationConfirmed
+            Booking -> BDB : Confirm order and issue tickets
+
+        else Reservation cannot be confirmed
+
+            Event ->> MQ : ReservationConfirmationRejected
+            MQ ->> Booking : Confirmation rejected
+
+            Booking -> BDB : Record refund request
+            Booking ->> MQ : ProcessRefund
+            MQ ->> Payment : ProcessRefund
+
+            Payment -> Provider : Refund with idempotency key
+
+            alt Refund successful
+
+                Provider --> Payment : REFUND SUCCESS
+                Payment -> PDB : Record refund
+                Payment ->> MQ : RefundSucceeded
+
+                MQ ->> Booking : RefundSucceeded
+                Booking ->> MQ : ReleaseSeats
+                MQ ->> Event : ReleaseSeats
+                Event -> EDB : Release remaining held capacity
+                Event ->> MQ : SeatsReleased
+                MQ ->> Booking : SeatsReleased
+                Booking -> BDB : Record compensated outcome
+
+            else Refund failed or uncertain
+
+                Payment -> PDB : Persist refund outcome
+                Payment ->> MQ : RefundFailed or RefundUnknown
+                MQ ->> Booking : Refund outcome
+                Booking -> BDB : Keep recoverable refund workflow
+
+            end
+
+        end
+
+    else Provider confirms failure
+
+        Provider --> Payment : FAILURE
+        Payment -> PDB : Set FAILED
+        Payment ->> MQ : PaymentFailed
+
+        MQ ->> Booking : PaymentFailed
+        Booking ->> MQ : ReleaseSeats
+        MQ ->> Event : ReleaseSeats
+
+        Event -> EDB : Restore capacity
+        Event ->> MQ : SeatsReleased
+
+        MQ ->> Booking : SeatsReleased
+        Booking -> BDB : Append OrderFailed
+
+    else Outcome remains unknown
+
+        Provider --> Payment : UNKNOWN
+        Payment -> PDB : Schedule reconciliation
+        Booking -> BDB : Keep recoverable Saga state
+
+    end
+
+end
+
+note over Booking,Provider
+A timeout does not automatically mean failure.
+Payment and refund retries reuse idempotency keys.
+end note
+
+@enduml

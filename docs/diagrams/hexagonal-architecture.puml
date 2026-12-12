@@ -1,0 +1,121 @@
+
+@startuml
+
+title EventHub - Hexagonal Architecture (Event Service)
+
+left to right direction
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+actor "REST Client" as Client
+
+queue RabbitMQ as MQ
+database PostgreSQL as DB
+
+package "Event Service" {
+
+    package "Inbound Adapters" {
+
+        component "EventController" as Controller
+        component "ReservationMessageListener" as Listener
+        component "ReservationExpirationScheduler" as Scheduler
+    }
+
+    package "Application Layer" {
+
+        package "Input Ports" {
+
+            interface "CreateEventPort" as CreatePort
+            interface "ReserveSeatsPort" as ReservePort
+            interface "ExpireReservationsPort" as ExpirePort
+        }
+
+        package "Use Cases" {
+
+            component "CreateEventUseCase" as CreateUC
+            component "ReserveSeatsUseCase" as ReserveUC
+            component "ExpireReservationsUseCase" as ExpireUC
+        }
+
+        package "Output Ports" {
+
+            interface "EventRepositoryPort" as EventRepoPort
+            interface "InventoryRepositoryPort" as InventoryPort
+            interface "ReservationRepositoryPort" as ReservationPort
+            interface "OutboxPort" as OutboxPort
+        }
+    }
+
+    package "Domain Layer - Pure Java" {
+
+        class Event
+        class TicketType
+        class Reservation
+        class "Business Rules" as Rules
+        class "Domain Events" as DomainEvents
+    }
+
+    package "Outbound Adapters" {
+
+        component "JpaEventRepositoryAdapter" as EventAdapter
+        component "JpaInventoryRepositoryAdapter" as InventoryAdapter
+        component "JpaReservationRepositoryAdapter" as ReservationAdapter
+        component "PostgresOutboxAdapter" as OutboxAdapter
+        component "RabbitMQ Outbox Publisher" as Publisher
+    }
+}
+
+Client --> Controller : HTTP
+MQ --> Listener : Commands
+
+Controller --> CreatePort
+Listener --> ReservePort
+Scheduler --> ExpirePort
+
+CreateUC ..|> CreatePort
+ReserveUC ..|> ReservePort
+ExpireUC ..|> ExpirePort
+
+CreateUC --> Event
+ReserveUC --> TicketType
+ReserveUC --> Reservation
+ExpireUC --> Reservation
+
+Event --> Rules
+TicketType --> Rules
+Reservation --> Rules
+
+Event ..> DomainEvents
+Reservation ..> DomainEvents
+
+CreateUC --> EventRepoPort
+CreateUC --> OutboxPort
+
+ReserveUC --> InventoryPort
+ReserveUC --> ReservationPort
+ReserveUC --> OutboxPort
+
+ExpireUC --> InventoryPort
+ExpireUC --> ReservationPort
+ExpireUC --> OutboxPort
+
+EventAdapter ..|> EventRepoPort
+InventoryAdapter ..|> InventoryPort
+ReservationAdapter ..|> ReservationPort
+OutboxAdapter ..|> OutboxPort
+
+EventAdapter --> DB
+InventoryAdapter --> DB
+ReservationAdapter --> DB
+OutboxAdapter --> DB
+
+Publisher --> DB : Read pending outbox
+Publisher --> MQ : Publish messages
+
+note bottom of Event
+No Spring or JPA dependencies
+in the domain model.
+end note
+
+@enduml

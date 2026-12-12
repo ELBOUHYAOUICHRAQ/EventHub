@@ -1,0 +1,361 @@
+
+@startuml
+
+title EventHub - Domain Class Diagram
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty methods
+
+package "Identity - Supabase BaaS" {
+
+    class UserProfile {
+        UUID id
+        String fullName
+        Role role
+        boolean blocked
+        Instant createdAt
+        Instant updatedAt
+    }
+
+    enum Role {
+        ATTENDEE
+        ORGANIZER
+        ADMIN
+    }
+}
+
+package "Event Service" {
+
+    class Event {
+        UUID id
+        UUID organizerId
+        String title
+        String description
+        String city
+        String venue
+        String category
+        Instant startDate
+        Instant endDate
+        EventStatus status
+        long version
+        Instant createdAt
+        Instant updatedAt
+        --
+        publish()
+        suspend()
+        cancel()
+    }
+
+    class TicketType {
+        UUID id
+        UUID eventId
+        String name
+        BigDecimal price
+        int capacity
+        int availableQuantity
+        int reservedQuantity
+        int soldQuantity
+        long version
+        --
+        reserve(quantity)
+        confirm(quantity)
+        release(quantity)
+        restore(quantity)
+    }
+
+    class Reservation {
+        UUID id
+        UUID orderId
+        UUID ticketTypeId
+        int quantity
+        BigDecimal unitPrice
+        String currency
+        ReservationStatus status
+        Instant expiresAt
+        Instant paymentStartedAt
+        long version
+        --
+        startPayment()
+        confirm()
+        release()
+        expire()
+    }
+
+    class InventoryRestoration {
+        UUID id
+        UUID cancellationId
+        UUID orderId
+        UUID ticketTypeId
+        int quantity
+        Instant createdAt
+    }
+
+    enum EventStatus {
+        DRAFT
+        PENDING_APPROVAL
+        APPROVED
+        PUBLISHED
+        SUSPENDED
+        CANCELLED
+        COMPLETED
+    }
+
+    enum ReservationStatus {
+        HELD
+        PAYMENT_PENDING
+        CONFIRMED
+        RELEASED
+        EXPIRED
+    }
+}
+
+package "Booking Service" {
+
+    class Order <<Aggregate>> {
+        UUID id
+        UUID attendeeId
+        UUID eventId
+        UUID paymentId
+        BigDecimal totalAmount
+        String currency
+        OrderStatus status
+        Instant reservationExpiresAt
+        long version
+        Instant createdAt
+        --
+        create()
+        recordReservation()
+        requestPayment()
+        confirm()
+        cancel()
+        apply(event)
+    }
+
+    class OrderItem <<Value Object>> {
+        UUID ticketTypeId
+        UUID reservationId
+        int quantity
+        BigDecimal unitPrice
+    }
+
+    class Ticket <<Aggregate>> {
+        UUID id
+        UUID orderId
+        UUID eventId
+        UUID ticketTypeId
+        UUID attendeeId
+        String issuanceKey
+        String code
+        TicketStatus status
+        DocumentStatus documentStatus
+        String documentPath
+        Instant issuedAt
+        Instant checkedInAt
+        long version
+        --
+        issue()
+        checkIn()
+        cancel()
+        attachDocument()
+        apply(event)
+    }
+
+    class SagaInstance {
+        UUID id
+        UUID orderId
+        UUID correlationId
+        String sagaType
+        String currentStep
+        SagaStatus status
+        int retryCount
+        String lastError
+        Instant nextRetryAt
+        long version
+    }
+
+    class DomainEvent {
+        UUID eventId
+        UUID aggregateId
+        String aggregateType
+        String eventType
+        long aggregateVersion
+        int schemaVersion
+        UUID correlationId
+        UUID causationId
+        JSON payload
+        Instant createdAt
+    }
+
+    enum OrderStatus {
+        PENDING
+        RESERVED
+        PAYMENT_PENDING
+        PAYMENT_UNKNOWN
+        CONFIRMED
+        FAILED
+        EXPIRED
+        CANCELLATION_PENDING
+        CANCELLED
+        REFUND_PENDING
+        REFUNDED
+    }
+
+    enum TicketStatus {
+        ISSUED
+        CHECKED_IN
+        CANCELLED
+    }
+
+    enum DocumentStatus {
+        PENDING
+        GENERATED
+        FAILED
+    }
+
+    enum SagaStatus {
+        STARTED
+        IN_PROGRESS
+        WAITING_RECONCILIATION
+        COMPENSATING
+        COMPLETED
+        FAILED
+        COMPENSATED
+    }
+}
+
+package "Payment Service" {
+
+    class Payment {
+        UUID id
+        UUID orderId
+        UUID eventId
+        BigDecimal amount
+        String currency
+        PaymentStatus status
+        String idempotencyKey
+        String providerReference
+        String failureReason
+        long version
+        --
+        process()
+        reconcile()
+    }
+
+    class Refund {
+        UUID id
+        UUID paymentId
+        BigDecimal amount
+        RefundStatus status
+        String reason
+        String idempotencyKey
+        String providerReference
+        long version
+    }
+
+    enum PaymentStatus {
+        PENDING
+        PROCESSING
+        SUCCEEDED
+        FAILED
+        UNKNOWN
+        PARTIALLY_REFUNDED
+        REFUNDED
+    }
+
+    enum RefundStatus {
+        PENDING
+        PROCESSING
+        SUCCEEDED
+        FAILED
+        UNKNOWN
+    }
+}
+
+package "Query Service" {
+
+    class EventSalesSummary <<Read Model>> {
+        UUID eventId
+        UUID organizerId
+        String eventName
+        String eventStatus
+        int totalCapacity
+        int availableSeats
+        int reservedSeats
+        int ticketsSold
+        int ticketsIssued
+        int ticketsCheckedIn
+        int ticketsCancelled
+        BigDecimal totalRevenue
+        BigDecimal totalRefunded
+        String currency
+        Instant updatedAt
+    }
+
+    class TicketTypeInventoryProjection <<Read Model>> {
+        UUID ticketTypeId
+        UUID eventId
+        int capacity
+        int availableQuantity
+        int reservedQuantity
+        int soldQuantity
+        long inventoryVersion
+    }
+
+    class ProjectionEvent {
+        UUID eventId
+        UUID aggregateId
+        String aggregateType
+        String eventType
+        long aggregateVersion
+        int schemaVersion
+        JSON payload
+        long receivedSequence
+        Instant receivedAt
+    }
+}
+
+UserProfile --> Role
+
+Event "1" -- "0..*" TicketType
+TicketType "1" -- "0..*" Reservation
+TicketType "1" -- "0..*" InventoryRestoration
+
+Event --> EventStatus
+Reservation --> ReservationStatus
+
+Order "1" *-- "1..*" OrderItem
+Order "1" -- "0..*" Ticket
+Order "1" -- "0..*" SagaInstance
+
+Order --> OrderStatus
+Ticket --> TicketStatus
+Ticket --> DocumentStatus
+SagaInstance --> SagaStatus
+
+DomainEvent ..> Order : reconstructs
+DomainEvent ..> Ticket : reconstructs
+
+Payment "1" -- "0..*" Refund
+Payment --> PaymentStatus
+Refund --> RefundStatus
+
+UserProfile ..> Event : organizerId
+UserProfile ..> Order : attendeeId
+Order ..> Event : eventId
+OrderItem ..> TicketType : ticketTypeId
+OrderItem ..> Reservation : reservationId
+Payment ..> Order : orderId
+
+EventSalesSummary "1" -- "0..*" TicketTypeInventoryProjection
+
+ProjectionEvent ..> EventSalesSummary : rebuilds
+ProjectionEvent ..> TicketTypeInventoryProjection : rebuilds
+
+note bottom
+Cross-service relationships use identifiers.
+No cross-database foreign keys.
+Order and Ticket are event-sourced aggregates.
+end note
+
+@enduml

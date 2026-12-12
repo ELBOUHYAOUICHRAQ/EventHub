@@ -1,0 +1,12 @@
+@startuml test
+
+actor User
+component "API Gateway" as Gateway
+component "Event Service" as Event
+database "event_db" as DB
+
+User --> Gateway
+Gateway --> Event
+Event --> DB
+
+@enduml

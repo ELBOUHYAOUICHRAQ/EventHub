@@ -1,0 +1,161 @@
+
+@startuml architecture
+
+title EventHub - Global Software Architecture
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+
+top to bottom direction
+
+actor Attendee
+actor Organizer
+actor Administrator
+
+component "Angular Frontend\n4200" as UI #LightPink
+component "Spring Cloud Gateway\n8080" as GW #LightBlue
+
+package "Business Microservices" {
+
+    component "Event Service\n8081" as Event #LightGreen
+    component "Booking Service\n8082" as Booking #LightGreen
+    component "Payment Service\n8083" as Payment #LightGreen
+    component "Query Service\n8084" as Query #LightGreen
+
+    database "event_db" as EDB
+    database "booking_db\nEvent Store" as BDB
+    database "payment_db" as PDB
+    database "query_db\nRead Models" as QDB
+}
+
+package "RabbitMQ Message Broker" {
+
+    queue "eventhub.commands" as Commands
+    queue "eventhub.events" as Events
+    queue "eventhub.dlx" as DLX
+
+    queue "event.queue" as EQ
+    queue "booking.queue" as BQ
+    queue "payment.queue" as PQ
+    queue "query.queue" as QQ
+    queue "ticket-generator.queue" as TQ
+    queue "notification.queue" as NQ
+
+    queue "Dead Letter Queues" as DLQ
+}
+
+cloud "Supabase BaaS" {
+
+    component "Supabase Auth" as Auth
+    database "Profiles Database" as Profiles
+    component "Supabase Storage" as Storage
+}
+
+package "Serverless Processing" {
+
+    component "RabbitMQ Trigger" as Trigger
+    component "Ticket Generator FaaS" as FaaS
+}
+
+package "External Integrations" {
+
+    component "Mock Payment Provider\n8090" as Provider
+    component "Notification Adapter" as NA
+    component "Notification Provider" as NP
+}
+
+package "Observability" {
+
+    component "OpenTelemetry Collector" as OTel
+    component "Jaeger\n16686" as Jaeger
+    component "Prometheus\n9090" as Prometheus
+    component "Grafana\n3000" as Grafana
+    component "Structured JSON Logs" as Logs
+}
+
+Attendee --> UI
+Organizer --> UI
+Administrator --> UI
+
+UI --> Auth : Authentication
+UI --> Profiles : Profile operations
+UI --> GW : REST / JWT
+
+GW ..> Auth : JWT validation / JWKS
+
+GW --> Event : REST
+GW --> Booking : REST
+GW --> Payment : REST
+GW --> Query : REST
+
+Event --> EDB
+Booking --> BDB
+Payment --> PDB
+Query --> QDB
+
+Booking --> Event : Event information
+
+Booking --> Commands : Saga commands
+
+Event --> Events : Integration events
+Booking --> Events : Integration events
+Payment --> Events : Integration events
+
+Commands --> EQ
+Commands --> PQ
+
+Events --> BQ
+Events --> QQ
+Events --> TQ
+Events --> NQ
+
+EQ --> Event
+BQ --> Booking
+PQ --> Payment
+QQ --> Query
+TQ --> Trigger
+NQ --> NA
+
+EQ ..> DLX : Failed messages
+BQ ..> DLX
+PQ ..> DLX
+QQ ..> DLX
+TQ ..> DLX
+NQ ..> DLX
+
+DLX --> DLQ
+
+Payment --> Provider : HTTP / Resilience4j
+
+Trigger --> FaaS : Invocation
+FaaS --> Storage : Upload PDF
+FaaS --> Events : Document generated
+
+Booking --> Storage : Secure download
+NA --> NP : Email / SMS
+
+GW ..> OTel : Traces
+Event ..> OTel
+Booking ..> OTel
+Payment ..> OTel
+Query ..> OTel
+Trigger ..> OTel
+FaaS ..> OTel
+
+OTel --> Jaeger : OTLP
+
+Prometheus ..> GW : Scrape metrics
+Prometheus ..> Event
+Prometheus ..> Booking
+Prometheus ..> Payment
+Prometheus ..> Query
+
+Grafana --> Prometheus : PromQL
+
+Event ..> Logs
+Booking ..> Logs
+Payment ..> Logs
+Query ..> Logs
+
+@enduml

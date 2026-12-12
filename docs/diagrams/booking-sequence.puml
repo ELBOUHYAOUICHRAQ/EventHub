@@ -1,0 +1,172 @@
+
+@startuml
+
+title EventHub - Successful Booking Sequence
+
+autonumber
+skinparam shadowing false
+
+actor Attendee
+
+participant "Angular" as UI
+participant "API Gateway" as GW
+participant "Booking Service\nSaga Orchestrator" as Booking
+database "booking_db" as BDB
+
+queue "RabbitMQ" as MQ
+
+participant "Event Service" as Event
+database "event_db" as EDB
+
+participant "Payment Service" as Payment
+database "payment_db" as PDB
+participant "Payment Provider" as Provider
+
+participant "FaaS Trigger" as Trigger
+participant "Ticket Generator FaaS" as FaaS
+database "Supabase Storage" as Storage
+
+participant "Query Service" as Query
+participant "Notification Adapter" as Notification
+
+== Order Creation ==
+
+Attendee -> UI : Select tickets
+UI -> GW : POST /api/orders
+GW -> Booking : Create order
+
+Booking -> Event : Get event and ticket details
+Event --> Booking : Event information
+
+group Local transaction
+    Booking -> BDB : Append OrderCreated
+    Booking -> BDB : Save Saga state
+    Booking -> BDB : Save ReserveSeats in outbox
+end
+
+Booking --> GW : 202 Accepted + orderId
+GW --> UI : Order ID
+
+== Seat Reservation ==
+
+Booking ->> MQ : ReserveSeats
+MQ ->> Event : ReserveSeats
+
+group Atomic inventory transaction
+    Event -> EDB : Validate and reserve seats
+    Event -> EDB : Create reservations
+    Event -> EDB : Save SeatsReserved in outbox
+end
+
+Event ->> MQ : SeatsReserved
+MQ ->> Booking : SeatsReserved
+
+Booking -> BDB : Append OrderSeatsReserved
+Booking -> BDB : Update Saga state
+
+UI -> GW : GET /api/orders/{id}
+GW -> Booking : Get order status
+Booking --> GW : RESERVED
+GW --> UI : Reservation confirmed
+
+== Payment Initiation ==
+
+Attendee -> UI : Pay order
+UI -> GW : POST /api/orders/{id}/pay
+GW -> Booking : Request payment
+
+Booking -> BDB : Save Saga state and command
+Booking ->> MQ : StartReservationPayment
+Booking --> GW : 202 Accepted
+GW --> UI : Payment processing
+
+MQ ->> Event : StartReservationPayment
+
+Event -> EDB : Check expiration and status
+Event -> EDB : Set PAYMENT_PENDING
+Event ->> MQ : ReservationPaymentStarted
+
+MQ ->> Booking : ReservationPaymentStarted
+
+Booking -> BDB : Append PaymentRequested
+Booking -> BDB : Save ProcessPayment in outbox
+Booking ->> MQ : ProcessPayment
+
+== Payment Processing ==
+
+MQ ->> Payment : ProcessPayment
+
+Payment -> PDB : Persist payment operation
+Payment -> Provider : Pay with idempotency key
+Provider --> Payment : SUCCESS
+
+group Local transaction
+    Payment -> PDB : Set SUCCEEDED
+    Payment -> PDB : Save PaymentSucceeded in outbox
+end
+
+Payment ->> MQ : PaymentSucceeded
+MQ ->> Booking : PaymentSucceeded
+
+Booking -> BDB : Append OrderPaymentSucceeded
+Booking ->> MQ : ConfirmReservation
+
+== Reservation Confirmation ==
+
+MQ ->> Event : ConfirmReservation
+
+Event -> EDB : Reserved quantity decreases
+Event -> EDB : Sold quantity increases
+Event ->> MQ : ReservationConfirmed
+
+MQ ->> Booking : ReservationConfirmed
+
+group Booking transaction
+    Booking -> BDB : Append OrderConfirmed
+    Booking -> BDB : Append TicketIssued
+    Booking -> BDB : Update local projections
+    Booking -> BDB : Save integration events in outbox
+end
+
+Booking ->> MQ : OrderConfirmed
+Booking ->> MQ : TicketIssued
+
+== Ticket Document Generation ==
+
+MQ ->> Trigger : TicketIssued
+Trigger -> FaaS : Invoke function
+
+FaaS -> FaaS : Generate QR code
+FaaS -> FaaS : Generate PDF
+FaaS -> Storage : Upload private document
+Storage --> FaaS : Document path
+
+FaaS ->> MQ : TicketDocumentGenerated
+MQ ->> Booking : TicketDocumentGenerated
+
+Booking -> BDB : Append TicketDocumentAttached
+
+== Asynchronous Projections and Notifications ==
+
+MQ ->> Query : Relevant integration events
+Query -> Query : Update CQRS read models
+
+MQ ->> Notification : OrderConfirmed
+Notification -> Notification : Send confirmation
+
+== Ticket Download ==
+
+UI -> GW : GET /api/tickets/{id}/download
+GW -> Booking : Authorize ticket access
+Booking -> Storage : Request signed URL
+Storage --> Booking : Temporary signed URL
+Booking --> GW : Download URL
+GW --> UI : Download URL
+
+note over Booking,Payment
+Commands and events are published through
+the Transactional Outbox where applicable.
+Consumers process messages idempotently.
+end note
+
+@enduml

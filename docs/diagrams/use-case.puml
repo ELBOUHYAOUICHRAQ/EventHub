@@ -1,0 +1,101 @@
+
+@startuml
+
+title EventHub - Use Case Diagram
+
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Attendee" as Attendee
+actor "Organizer" as Organizer
+actor "Administrator" as Admin
+actor "Payment Provider" as Payment
+actor "Notification Provider" as Notification
+
+rectangle "EventHub System" {
+
+    package "Account Management" {
+        usecase "Register" as UC1
+        usecase "Login" as UC2
+        usecase "Manage Profile" as UC3
+    }
+
+    package "Event Discovery" {
+        usecase "Search Events" as UC4
+        usecase "View Event Details" as UC5
+    }
+
+    package "Booking Management" {
+        usecase "Reserve Tickets" as UC6
+        usecase "Check Availability" as UC7
+        usecase "Pay Order" as UC8
+        usecase "Download Tickets" as UC9
+        usecase "Cancel Order" as UC10
+        usecase "Process Refund" as UC11
+    }
+
+    package "Event Management" {
+        usecase "Create Event" as UC12
+        usecase "Edit Event" as UC13
+        usecase "Manage Ticket Types" as UC14
+        usecase "Submit for Approval" as UC15
+        usecase "Publish Event" as UC16
+        usecase "Cancel Event" as UC17
+        usecase "View Sales Dashboard" as UC18
+        usecase "Validate Ticket" as UC19
+        usecase "Verify Ticket Status" as UC20
+    }
+
+    package "Administration" {
+        usecase "Approve Event" as UC21
+        usecase "Suspend Event" as UC22
+        usecase "Manage Users" as UC23
+    }
+
+    package "External Integration" {
+        usecase "Process Payment" as UC24
+        usecase "Send Notification" as UC25
+    }
+}
+
+Attendee --> UC1
+Attendee --> UC2
+Attendee --> UC3
+Attendee --> UC4
+Attendee --> UC5
+Attendee --> UC6
+Attendee --> UC8
+Attendee --> UC9
+Attendee --> UC10
+
+Organizer --> UC2
+Organizer --> UC3
+Organizer --> UC12
+Organizer --> UC13
+Organizer --> UC14
+Organizer --> UC15
+Organizer --> UC16
+Organizer --> UC17
+Organizer --> UC18
+Organizer --> UC19
+
+Admin --> UC2
+Admin --> UC21
+Admin --> UC22
+Admin --> UC23
+
+UC6 ..> UC7 : <<include>>
+UC8 ..> UC24 : <<include>>
+UC19 ..> UC20 : <<include>>
+
+UC11 ..> UC10 : <<extend>>\n[Refund eligible]
+UC11 ..> UC17 : <<extend>>\n[Paid orders exist]
+
+Payment --> UC24
+Payment --> UC11
+
+Notification --> UC25
+
+@enduml
