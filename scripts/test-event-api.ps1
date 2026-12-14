@@ -42,46 +42,46 @@ Write-Host "PASS: Publication before approval rejected" -ForegroundColor Green
 
 Write-Host "`n===== SUBMIT EVENT =====" -ForegroundColor Cyan
 
-$event = Invoke-RestMethod `
+$eventResult = Invoke-RestMethod `
     -Method Post `
     -Uri "$baseUrl/api/events/$eventId/submit" `
     -TimeoutSec 10
 
-if ($event.status -ne "PENDING_APPROVAL") {
+if ($eventResult.status -ne "PENDING_APPROVAL") {
     throw "Unexpected event status"
 }
 
-Write-Host $event.status -ForegroundColor Green
+Write-Host $eventResult.status -ForegroundColor Green
 
 # 4. Approve event
 
 Write-Host "`n===== APPROVE EVENT =====" -ForegroundColor Cyan
 
-$event = Invoke-RestMethod `
+$eventResult = Invoke-RestMethod `
     -Method Post `
     -Uri "$baseUrl/api/admin/events/$eventId/approve" `
     -TimeoutSec 10
 
-if ($event.status -ne "APPROVED") {
+if ($eventResult.status -ne "APPROVED") {
     throw "Unexpected event status"
 }
 
-Write-Host $event.status -ForegroundColor Green
+Write-Host $eventResult.status -ForegroundColor Green
 
 # 5. Publish event
 
 Write-Host "`n===== PUBLISH EVENT =====" -ForegroundColor Cyan
 
-$event = Invoke-RestMethod `
+$eventResult = Invoke-RestMethod `
     -Method Post `
     -Uri "$baseUrl/api/events/$eventId/publish" `
     -TimeoutSec 10
 
-if ($event.status -ne "PUBLISHED") {
+if ($eventResult.status -ne "PUBLISHED") {
     throw "Publication failed"
 }
 
-$event | ConvertTo-Json -Depth 5
+$eventResult | ConvertTo-Json -Depth 5
 
 # 6. Get published events
 
