@@ -52,7 +52,10 @@ management:
   endpoint:
     health:
       show-details: always
-
+    payment:
+  provider:
+    url: ${PAYMENT_PROVIDER_URL:http://localhost:8090}
+    scenario: ${PAYMENT_PROVIDER_SCENARIO:SUCCESS}
 logging:
   level:
     root: INFO

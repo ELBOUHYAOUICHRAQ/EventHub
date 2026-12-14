@@ -2,7 +2,9 @@ package com.eventhub.booking.infrastructure.adapter.in.messaging;
 
 import com.eventhub.booking.application.port.out.MessageEnvelope;
 import com.eventhub.booking.application.port.out.ReservationMessages.*;
+import com.eventhub.booking.application.port.out.SagaMessages.*;
 import com.eventhub.booking.application.usecase.ReservationResultHandler;
+import com.eventhub.booking.application.usecase.SagaOrchestrator;
 
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -16,65 +18,100 @@ import tools.jackson.core.type.TypeReference;
 public class ReservationResultListener {
 
     private final ReservationResultHandler handler;
+    private final SagaOrchestrator saga;
 
     private final JsonMapper mapper =
         JsonMapper.builder().build();
 
     public ReservationResultListener(
-        ReservationResultHandler handler
+        ReservationResultHandler handler,
+        SagaOrchestrator saga
     ) {
         this.handler = handler;
+        this.saga = saga;
     }
 
     @RabbitListener(queues = "booking.queue")
     public void receive(Message raw) {
 
-        String routingKey =
-            raw.getMessageProperties()
-                .getReceivedRoutingKey();
+        String key = raw.getMessageProperties()
+            .getReceivedRoutingKey();
 
-        switch (routingKey) {
+        switch (key) {
 
-            case "reservation.held" -> {
-
-                var message = mapper.readValue(
-                    raw.getBody(),
+            case "reservation.held" ->
+                handler.held(read(raw,
                     new TypeReference<
                         MessageEnvelope<ReservationHeld>
-                    >() {}
-                );
+                    >() {}));
 
-                if (message.schemaVersion() != 1) {
-                    throw new AmqpRejectAndDontRequeueException(
-                        "Unsupported schema version"
-                    );
-                }
-
-                handler.held(message);
-            }
-
-            case "reservation.rejected" -> {
-
-                var message = mapper.readValue(
-                    raw.getBody(),
+            case "reservation.rejected" ->
+                handler.rejected(read(raw,
                     new TypeReference<
                         MessageEnvelope<ReservationRejected>
-                    >() {}
-                );
+                    >() {}));
 
-                if (message.schemaVersion() != 1) {
-                    throw new AmqpRejectAndDontRequeueException(
-                        "Unsupported schema version"
-                    );
-                }
+            case "reservation.payment-started" ->
+                saga.reservationStarted(read(raw,
+                    new TypeReference<
+                        MessageEnvelope<ReservationResult>
+                    >() {}));
 
-                handler.rejected(message);
-            }
+            case "reservation.confirmed" ->
+                saga.reservationConfirmed(read(raw,
+                    new TypeReference<
+                        MessageEnvelope<ReservationResult>
+                    >() {}));
+
+            case "reservation.released" ->
+                saga.reservationReleased(read(raw,
+                    new TypeReference<
+                        MessageEnvelope<ReservationResult>
+                    >() {}));
+
+            case "payment.succeeded" ->
+                saga.paymentSucceeded(read(raw,
+                    new TypeReference<
+                        MessageEnvelope<PaymentSucceeded>
+                    >() {}));
+
+            case "payment.failed" ->
+                saga.paymentFailed(read(raw,
+                    new TypeReference<
+                        MessageEnvelope<PaymentFailed>
+                    >() {}));
+
+            case "payment.unknown" ->
+                saga.paymentUnknown(read(raw,
+                    new TypeReference<
+                        MessageEnvelope<PaymentUnknown>
+                    >() {}));
 
             default -> throw
                 new AmqpRejectAndDontRequeueException(
-                    "Unsupported event: " + routingKey
+                    "Unsupported event: " + key
                 );
         }
+    }
+
+    private <T> MessageEnvelope<T> read(
+        Message raw,
+        TypeReference<MessageEnvelope<T>> type
+    ) {
+
+        MessageEnvelope<T> message =
+            mapper.readValue(raw.getBody(), type);
+
+        if (message == null ||
+            message.schemaVersion() != 1 ||
+            message.messageId() == null ||
+            message.payload() == null) {
+
+            throw new AmqpRejectAndDontRequeueException(
+                "Invalid message envelope"
+            );
+        }
+
+        return message;
     }
 }

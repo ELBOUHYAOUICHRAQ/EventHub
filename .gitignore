@@ -76,3 +76,7 @@ Desktop.ini
 
 # PlantUML temporary exports
 /out/
+# Mock payment provider local data
+mock-payment-provider/*.db
+mock-payment-provider/*.db-*
+mock-payment-provider/__pycache__/
