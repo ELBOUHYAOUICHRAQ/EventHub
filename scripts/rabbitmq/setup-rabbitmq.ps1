@@ -131,6 +131,7 @@ foreach ($service in $services) {
 # ==========================================
 
 function Add-Binding {
+    [CmdletBinding()]
     param(
         [string]$Exchange,
         [string]$Queue,
@@ -144,7 +145,7 @@ function Add-Binding {
             arguments = @{}
         }
 
-    Write-Host "$Exchange -> $Queue : $RoutingKey"
+    Write-Verbose "$Exchange -> $Queue : $RoutingKey" -Verbose
 }
 
 # ==========================================
