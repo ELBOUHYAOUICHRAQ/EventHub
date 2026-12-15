@@ -1,0 +1,978 @@
+﻿===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\port\in\EventUseCase.java =====
+package com.eventhub.event.application.port.in;
+
+import com.eventhub.event.domain.model.Event;
+import com.eventhub.event.domain.model.TicketType;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface EventUseCase {
+
+    Event create(EventCommand command);
+
+    Event update(UUID id, EventCommand command);
+
+    Event getPublishedEvent(UUID id);
+
+    List<Event> findPublished();
+
+    Event submit(UUID id);
+
+    Event approve(UUID id);
+
+    Event publish(UUID id);
+
+    Event suspend(UUID id);
+
+    Event resume(UUID id);
+
+    Event cancel(UUID id);
+
+    TicketType createTicketType(
+        UUID eventId,
+        TicketTypeCommand command
+    );
+
+    List<TicketType> findTicketTypes(UUID eventId);
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\port\out\EventRepositoryPort.java =====
+package com.eventhub.event.application.port.out;
+
+import com.eventhub.event.domain.model.Event;
+
+import java.util.UUID;
+import java.util.List;
+import java.util.Optional;
+
+public interface EventRepositoryPort {
+
+    Event save(Event domain);
+
+    Optional<Event> findById(UUID id);
+
+    List<Event> findAll();
+
+    Optional<Event> findByIdForUpdate(UUID id);
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\port\out\TicketTypeRepositoryPort.java =====
+package com.eventhub.event.application.port.out;
+
+import com.eventhub.event.domain.model.TicketType;
+
+import java.util.UUID;
+import java.util.List;
+import java.util.Optional;
+
+public interface TicketTypeRepositoryPort {
+
+    TicketType save(TicketType domain);
+
+    Optional<TicketType> findById(UUID id);
+
+    List<TicketType> findAll();
+
+    Optional<TicketType> findByIdForUpdate(UUID id);
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\usecase\EventApplicationService.java =====
+package com.eventhub.event.application.usecase;
+
+import com.eventhub.event.application.port.in.*;
+import com.eventhub.event.application.port.out.*;
+import com.eventhub.event.domain.model.*;
+import com.eventhub.event.domain.exception.*;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.Objects;
+import java.util.function.UnaryOperator;
+
+@Service
+@Transactional
+public class EventApplicationService implements EventUseCase {
+
+    private final EventRepositoryPort events;
+    private final TicketTypeRepositoryPort ticketTypes;
+
+    public EventApplicationService(
+        EventRepositoryPort events,
+        TicketTypeRepositoryPort ticketTypes
+    ) {
+        this.events = events;
+        this.ticketTypes = ticketTypes;
+    }
+
+    @Override
+    public Event create(EventCommand command) {
+
+        Event event = Event.create(
+            command.organizerId(),
+            command.title(),
+            command.description(),
+            command.city(),
+            command.venue(),
+            command.category(),
+            command.startDate(),
+            command.endDate(),
+            Instant.now()
+        );
+
+        return events.save(event);
+    }
+
+    @Override
+    public Event update(UUID id, EventCommand command) {
+
+        Event current = getForUpdate(id);
+
+        if (!Objects.equals(
+                current.organizerId(),
+                command.organizerId())) {
+            throw new DomainException("Organizer mismatch");
+        }
+
+        if (current.status() != EventStatus.DRAFT) {
+            throw new InvalidStateException(
+                "Only draft events can be edited"
+            );
+        }
+
+        Instant now = Instant.now();
+
+        if (command.startDate() == null
+                || !command.startDate().isAfter(now)) {
+            throw new DomainException(
+                "Event must start in the future"
+            );
+        }
+
+        Event updated = new Event(
+            current.id(),
+            current.organizerId(),
+            command.title(),
+            command.description(),
+            command.city(),
+            command.venue(),
+            command.category(),
+            command.startDate(),
+            command.endDate(),
+            current.status(),
+            current.version() + 1,
+            current.createdAt(),
+            now
+        );
+
+        return events.save(updated);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Event getPublishedEvent(UUID id) {
+
+        Event event = events.findById(id)
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Event not found: " + id
+                )
+            );
+
+        if (event.status() != EventStatus.PUBLISHED) {
+            throw new ResourceNotFoundException(
+                "Published event not found"
+            );
+        }
+
+        return event;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Event> findPublished() {
+
+        return events.findAll()
+            .stream()
+            .filter(e -> e.status() == EventStatus.PUBLISHED)
+            .toList();
+    }
+
+    @Override
+    public Event submit(UUID id) {
+        return change(id, e -> e.submit(Instant.now()));
+    }
+
+    @Override
+    public Event approve(UUID id) {
+        return change(id, e -> e.approve(Instant.now()));
+    }
+
+    @Override
+    public Event publish(UUID id) {
+
+        Event event = getForUpdate(id);
+
+        boolean hasTicketTypes = ticketTypes.findAll()
+            .stream()
+            .anyMatch(t -> t.eventId().equals(id));
+
+        return events.save(
+            event.publish(hasTicketTypes, Instant.now())
+        );
+    }
+
+    @Override
+    public Event suspend(UUID id) {
+        return change(id, e -> e.suspend(Instant.now()));
+    }
+
+    @Override
+    public Event resume(UUID id) {
+        return change(id, e -> e.resume(Instant.now()));
+    }
+
+    @Override
+    public Event cancel(UUID id) {
+        return change(id, e -> e.cancel(Instant.now()));
+    }
+
+    @Override
+    public TicketType createTicketType(
+        UUID eventId,
+        TicketTypeCommand command
+    ) {
+
+        Event event = getForUpdate(eventId);
+
+        if (event.status() != EventStatus.DRAFT
+                && event.status() != EventStatus.APPROVED) {
+            throw new InvalidStateException(
+                "Ticket types require a draft or approved event"
+            );
+        }
+
+        TicketType ticketType = TicketType.create(
+            eventId,
+            command.name(),
+            command.price(),
+            command.capacity(),
+            Instant.now()
+        );
+
+        return ticketTypes.save(ticketType);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TicketType> findTicketTypes(UUID eventId) {
+
+        getPublishedEvent(eventId);
+
+        return ticketTypes.findAll()
+            .stream()
+            .filter(t -> t.eventId().equals(eventId))
+            .toList();
+    }
+
+    private Event getForUpdate(UUID id) {
+
+        return events.findByIdForUpdate(id)
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Event not found: " + id
+                )
+            );
+    }
+
+    private Event change(
+        UUID id,
+        UnaryOperator<Event> operation
+    ) {
+
+        Event current = getForUpdate(id);
+
+        Event updated = operation.apply(current);
+
+        if (updated == current) {
+            return current;
+        }
+
+        return events.save(updated);
+    }
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\usecase\ReservationApplicationService.java =====
+package com.eventhub.event.application.usecase;
+
+import com.eventhub.event.application.port.in.*;
+import com.eventhub.event.application.port.out.*;
+import com.eventhub.event.domain.model.*;
+import com.eventhub.event.domain.exception.*;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+@Transactional
+public class ReservationApplicationService
+        implements ReservationUseCase {
+
+    private final EventRepositoryPort events;
+    private final TicketTypeRepositoryPort tickets;
+    private final ReservationRepositoryPort reservations;
+
+    public ReservationApplicationService(
+            EventRepositoryPort events,
+            TicketTypeRepositoryPort tickets,
+            ReservationRepositoryPort reservations) {
+
+        this.events = events;
+        this.tickets = tickets;
+        this.reservations = reservations;
+    }
+
+    @Override
+    public Reservation reserve(ReserveSeatsCommand command) {
+
+        if (command.orderId() == null
+                || command.ticketTypeId() == null
+                || command.quantity() <= 0) {
+            throw new DomainException("Invalid reservation");
+        }
+
+        TicketType initial = tickets
+            .findById(command.ticketTypeId())
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Ticket type not found"
+                )
+            );
+
+        Event event = events
+            .findByIdForUpdate(initial.eventId())
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Event not found"
+                )
+            );
+
+        TicketType ticket = lockTicket(initial.id());
+
+        // Check duplicates after acquiring the lock.
+        var existing = reservations.findAll()
+            .stream()
+            .filter(r ->
+                r.orderId().equals(command.orderId())
+                && r.ticketTypeId().equals(ticket.id())
+            )
+            .findFirst();
+
+        if (existing.isPresent()) {
+
+            Reservation previous = existing.get();
+
+            if (previous.quantity() != command.quantity()) {
+                throw new InvalidStateException(
+                    "Conflicting reservation request"
+                );
+            }
+
+            return previous;
+        }
+
+        Instant now = Instant.now();
+
+        if (!event.canAcceptReservations(now)) {
+            throw new InvalidStateException(
+                "Event is not open for reservations"
+            );
+        }
+
+        TicketType updated =
+            ticket.reserve(command.quantity(), now);
+
+        Reservation reservation = Reservation.hold(
+            command.orderId(),
+            ticket.id(),
+            command.quantity(),
+            ticket.price(),
+            now
+        );
+
+        tickets.save(updated);
+
+        return reservations.save(reservation);
+    }
+
+    @Override
+    public Reservation startPayment(UUID id) {
+
+        Reservation current = lockReservation(id);
+
+        Reservation updated =
+            current.startPayment(Instant.now());
+
+        if (updated == current) {
+            return current;
+        }
+
+        return reservations.save(updated);
+    }
+
+    @Override
+    public Reservation confirm(UUID id) {
+
+        Reservation initial = get(id);
+
+        TicketType ticket =
+            lockTicket(initial.ticketTypeId());
+
+        Reservation current = lockReservation(id);
+
+        Instant now = Instant.now();
+
+        Reservation updated = current.confirm(now);
+
+        if (updated == current) {
+            return current;
+        }
+
+        tickets.save(
+            ticket.confirm(current.quantity(), now)
+        );
+
+        return reservations.save(updated);
+    }
+
+    @Override
+    public Reservation release(
+            UUID id,
+            boolean safeCompensation) {
+
+        Reservation initial = get(id);
+
+        TicketType ticket =
+            lockTicket(initial.ticketTypeId());
+
+        Reservation current = lockReservation(id);
+
+        Instant now = Instant.now();
+
+        Reservation updated =
+            current.release(safeCompensation, now);
+
+        if (updated == current) {
+            return current;
+        }
+
+        tickets.save(
+            ticket.release(current.quantity(), now)
+        );
+
+        return reservations.save(updated);
+    }
+
+    @Override
+    public Reservation expire(UUID id) {
+
+        Reservation initial = get(id);
+
+        TicketType ticket =
+            lockTicket(initial.ticketTypeId());
+
+        Reservation current = lockReservation(id);
+
+        Instant now = Instant.now();
+
+        if (!current.canExpire(now)) {
+            return current;
+        }
+
+        Reservation updated = current.expire(now);
+
+        tickets.save(
+            ticket.release(current.quantity(), now)
+        );
+
+        return reservations.save(updated);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Reservation get(UUID id) {
+
+        return reservations.findById(id)
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Reservation not found"
+                )
+            );
+    }
+
+    private TicketType lockTicket(UUID id) {
+
+        return tickets.findByIdForUpdate(id)
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Ticket type not found"
+                )
+            );
+    }
+
+    private Reservation lockReservation(UUID id) {
+
+        return reservations.findByIdForUpdate(id)
+            .orElseThrow(() ->
+                new ResourceNotFoundException(
+                    "Reservation not found"
+                )
+            );
+    }
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\domain\model\Event.java =====
+package com.eventhub.event.domain.model;
+
+import com.eventhub.event.domain.exception.DomainException;
+import com.eventhub.event.domain.exception.InvalidStateException;
+
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+public record Event(
+        UUID id,
+        UUID organizerId,
+        String title,
+        String description,
+        String city,
+        String venue,
+        String category,
+        Instant startDate,
+        Instant endDate,
+        EventStatus status,
+        long version,
+        Instant createdAt,
+        Instant updatedAt
+) {
+
+    public Event {
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(organizerId);
+        Objects.requireNonNull(startDate);
+        Objects.requireNonNull(endDate);
+        Objects.requireNonNull(status);
+        Objects.requireNonNull(createdAt);
+        Objects.requireNonNull(updatedAt);
+
+        requireText(title, "Title");
+        requireText(description, "Description");
+        requireText(city, "City");
+        requireText(venue, "Venue");
+        requireText(category, "Category");
+
+        if (!endDate.isAfter(startDate)) {
+            throw new DomainException(
+                "End date must be after start date"
+            );
+        }
+
+        if (version < 0) {
+            throw new DomainException("Invalid version");
+        }
+    }
+
+    public static Event create(
+            UUID organizerId,
+            String title,
+            String description,
+            String city,
+            String venue,
+            String category,
+            Instant startDate,
+            Instant endDate,
+            Instant now
+    ) {
+
+        if (!startDate.isAfter(now)) {
+            throw new DomainException(
+                "Event must start in the future"
+            );
+        }
+
+        return new Event(
+            UUID.randomUUID(),
+            organizerId,
+            title,
+            description,
+            city,
+            venue,
+            category,
+            startDate,
+            endDate,
+            EventStatus.DRAFT,
+            0,
+            now,
+            now
+        );
+    }
+
+    public Event submit(Instant now) {
+        requireStatus(EventStatus.DRAFT);
+        return transition(EventStatus.PENDING_APPROVAL, now);
+    }
+
+    public Event approve(Instant now) {
+        requireStatus(EventStatus.PENDING_APPROVAL);
+        return transition(EventStatus.APPROVED, now);
+    }
+
+    public Event publish(boolean hasTicketTypes, Instant now) {
+        requireStatus(EventStatus.APPROVED);
+
+        if (!hasTicketTypes) {
+            throw new DomainException(
+                "Event must have at least one ticket type"
+            );
+        }
+
+        if (!startDate.isAfter(now)) {
+            throw new InvalidStateException(
+                "Cannot publish an event that has started"
+            );
+        }
+
+        return transition(EventStatus.PUBLISHED, now);
+    }
+
+    public Event suspend(Instant now) {
+        requireStatus(EventStatus.PUBLISHED);
+        return transition(EventStatus.SUSPENDED, now);
+    }
+
+    public Event resume(Instant now) {
+        requireStatus(EventStatus.SUSPENDED);
+
+        if (!startDate.isAfter(now)) {
+            throw new InvalidStateException(
+                "Event has already started"
+            );
+        }
+
+        return transition(EventStatus.PUBLISHED, now);
+    }
+
+    public Event cancel(Instant now) {
+
+        if (status == EventStatus.CANCELLED) {
+            return this;
+        }
+
+        if (status == EventStatus.COMPLETED) {
+            throw new InvalidStateException(
+                "Completed event cannot be cancelled"
+            );
+        }
+
+        return transition(EventStatus.CANCELLED, now);
+    }
+
+    public Event complete(Instant now) {
+
+        if (status != EventStatus.PUBLISHED
+                && status != EventStatus.SUSPENDED) {
+            throw new InvalidStateException(
+                "Event cannot be completed"
+            );
+        }
+
+        if (now.isBefore(endDate)) {
+            throw new InvalidStateException(
+                "Event has not ended"
+            );
+        }
+
+        return transition(EventStatus.COMPLETED, now);
+    }
+
+    public boolean canAcceptReservations(Instant now) {
+        return status == EventStatus.PUBLISHED
+                && now.isBefore(startDate);
+    }
+
+    private Event transition(
+            EventStatus newStatus,
+            Instant now
+    ) {
+        return new Event(
+            id, organizerId, title, description,
+            city, venue, category,
+            startDate, endDate,
+            newStatus, version + 1,
+            createdAt, now
+        );
+    }
+
+    private void requireStatus(EventStatus expected) {
+        if (status != expected) {
+            throw new InvalidStateException(
+                "Expected " + expected + " but was " + status
+            );
+        }
+    }
+
+    private static void requireText(
+            String value,
+            String field
+    ) {
+        if (value == null || value.isBlank()) {
+            throw new DomainException(
+                field + " is required"
+            );
+        }
+    }
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\domain\model\TicketType.java =====
+package com.eventhub.event.domain.model;
+
+import com.eventhub.event.domain.exception.DomainException;
+import com.eventhub.event.domain.exception.InsufficientCapacityException;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+public record TicketType(
+        UUID id,
+        UUID eventId,
+        String name,
+        BigDecimal price,
+        int capacity,
+        int availableQuantity,
+        int reservedQuantity,
+        int soldQuantity,
+        long version,
+        Instant createdAt,
+        Instant updatedAt
+) {
+
+    public TicketType {
+
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(eventId);
+        Objects.requireNonNull(price);
+        Objects.requireNonNull(createdAt);
+        Objects.requireNonNull(updatedAt);
+
+        if (name == null || name.isBlank()) {
+            throw new DomainException(
+                "Ticket type name is required"
+            );
+        }
+
+        if (price.signum() < 0) {
+            throw new DomainException(
+                "Price cannot be negative"
+            );
+        }
+
+        price = price.setScale(
+            2, RoundingMode.UNNECESSARY
+        );
+
+        if (price.precision() > 12) {
+            throw new DomainException(
+                "Price exceeds supported precision"
+            );
+        }
+
+        if (capacity <= 0) {
+            throw new DomainException(
+                "Capacity must be positive"
+            );
+        }
+
+        if (availableQuantity < 0
+                || reservedQuantity < 0
+                || soldQuantity < 0) {
+            throw new DomainException(
+                "Inventory quantities cannot be negative"
+            );
+        }
+
+        long total = (long) availableQuantity
+                   + reservedQuantity
+                   + soldQuantity;
+
+        if (total != capacity) {
+            throw new DomainException(
+                "Inventory invariant violated"
+            );
+        }
+
+        if (version < 0) {
+            throw new DomainException("Invalid version");
+        }
+    }
+
+    public static TicketType create(
+            UUID eventId,
+            String name,
+            BigDecimal price,
+            int capacity,
+            Instant now
+    ) {
+        return new TicketType(
+            UUID.randomUUID(),
+            eventId,
+            name,
+            price,
+            capacity,
+            capacity,
+            0,
+            0,
+            0,
+            now,
+            now
+        );
+    }
+
+    public TicketType reserve(int quantity, Instant now) {
+
+        requirePositive(quantity);
+
+        if (quantity > availableQuantity) {
+            throw new InsufficientCapacityException(
+                "Not enough available tickets"
+            );
+        }
+
+        return updateInventory(
+            capacity,
+            availableQuantity - quantity,
+            reservedQuantity + quantity,
+            soldQuantity,
+            now
+        );
+    }
+
+    public TicketType confirm(int quantity, Instant now) {
+
+        requirePositive(quantity);
+
+        if (quantity > reservedQuantity) {
+            throw new DomainException(
+                "Not enough reserved tickets"
+            );
+        }
+
+        return updateInventory(
+            capacity,
+            availableQuantity,
+            reservedQuantity - quantity,
+            soldQuantity + quantity,
+            now
+        );
+    }
+
+    public TicketType release(int quantity, Instant now) {
+
+        requirePositive(quantity);
+
+        if (quantity > reservedQuantity) {
+            throw new DomainException(
+                "Cannot release more than reserved"
+            );
+        }
+
+        return updateInventory(
+            capacity,
+            availableQuantity + quantity,
+            reservedQuantity - quantity,
+            soldQuantity,
+            now
+        );
+    }
+
+    public TicketType restoreSold(
+            int quantity,
+            Instant now
+    ) {
+
+        requirePositive(quantity);
+
+        if (quantity > soldQuantity) {
+            throw new DomainException(
+                "Cannot restore more than sold"
+            );
+        }
+
+        return updateInventory(
+            capacity,
+            availableQuantity + quantity,
+            reservedQuantity,
+            soldQuantity - quantity,
+            now
+        );
+    }
+
+    public TicketType changeCapacity(
+            int newCapacity,
+            Instant now
+    ) {
+
+        if (newCapacity <= 0) {
+            throw new DomainException(
+                "Capacity must be positive"
+            );
+        }
+
+        if (newCapacity < reservedQuantity + soldQuantity) {
+            throw new DomainException(
+                "Capacity cannot be below reserved and sold tickets"
+            );
+        }
+
+        return updateInventory(
+            newCapacity,
+            newCapacity - reservedQuantity - soldQuantity,
+            reservedQuantity,
+            soldQuantity,
+            now
+        );
+    }
+
+    private TicketType updateInventory(
+            int newCapacity,
+            int available,
+            int reserved,
+            int sold,
+            Instant now
+    ) {
+        return new TicketType(
+            id, eventId, name, price,
+            newCapacity, available, reserved, sold,
+            version + 1, createdAt, now
+        );
+    }
+
+    private static void requirePositive(int quantity) {
+        if (quantity <= 0) {
+            throw new DomainException(
+                "Quantity must be positive"
+            );
+        }
+    }
+}
+

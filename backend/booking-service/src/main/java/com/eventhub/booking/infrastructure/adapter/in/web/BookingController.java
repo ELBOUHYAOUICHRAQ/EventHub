@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import com.eventhub.booking.security.OwnershipSecurity;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -37,7 +38,7 @@ public class BookingController {
     ) {
 
         return OrderResponse.from(
-            useCase.get(id)
+            order
         );
     }
 }

@@ -19,15 +19,18 @@ public class ReservationApplicationService
     private final EventRepositoryPort events;
     private final TicketTypeRepositoryPort tickets;
     private final ReservationRepositoryPort reservations;
+    private final CatalogEventProducer catalog;
 
     public ReservationApplicationService(
             EventRepositoryPort events,
             TicketTypeRepositoryPort tickets,
-            ReservationRepositoryPort reservations) {
+            ReservationRepositoryPort reservations,
+            CatalogEventProducer catalog) {
 
         this.events = events;
         this.tickets = tickets;
         this.reservations = reservations;
+        this.catalog = catalog;
     }
 
     @Override
@@ -98,7 +101,7 @@ public class ReservationApplicationService
             now
         );
 
-        tickets.save(updated);
+        saveTicketAndPublish(updated);
 
         return reservations.save(reservation);
     }
@@ -136,7 +139,7 @@ public class ReservationApplicationService
             return current;
         }
 
-        tickets.save(
+        saveTicketAndPublish(
             ticket.confirm(current.quantity(), now)
         );
 
@@ -164,7 +167,7 @@ public class ReservationApplicationService
             return current;
         }
 
-        tickets.save(
+        saveTicketAndPublish(
             ticket.release(current.quantity(), now)
         );
 
@@ -189,7 +192,7 @@ public class ReservationApplicationService
 
         Reservation updated = current.expire(now);
 
-        tickets.save(
+        saveTicketAndPublish(
             ticket.release(current.quantity(), now)
         );
 
@@ -227,4 +230,12 @@ public class ReservationApplicationService
                 )
             );
     }
+
+    private void saveTicketAndPublish(TicketType ticket) {
+
+        TicketType saved = tickets.save(ticket);
+
+        catalog.publishTicket(saved);
+    }
 }
+

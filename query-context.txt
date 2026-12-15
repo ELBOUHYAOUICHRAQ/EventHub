@@ -1,0 +1,517 @@
+﻿===== D:\INPT\EventHub\backend\booking-service\src\main\java\com\eventhub\booking\application\port\out\MessageEnvelope.java =====
+package com.eventhub.booking.application.port.out;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record MessageEnvelope<T>(
+    UUID messageId,
+    UUID correlationId,
+    UUID causationId,
+    String messageType,
+    int schemaVersion,
+    Instant occurredAt,
+    T payload
+) {}
+
+===== D:\INPT\EventHub\backend\booking-service\src\main\java\com\eventhub\booking\application\port\out\ReservationMessages.java =====
+package com.eventhub.booking.application.port.out;
+
+import java.util.UUID;
+import java.time.Instant;
+import java.math.BigDecimal;
+
+public final class ReservationMessages {
+
+    private ReservationMessages() {}
+
+    public record ReserveSeats(
+        UUID orderId,
+        UUID eventId,
+        UUID ticketTypeId,
+        int quantity
+    ) {}
+
+    public record ReservationHeld(
+        UUID orderId,
+        UUID reservationId,
+        UUID ticketTypeId,
+        int quantity,
+        BigDecimal unitPrice,
+        Instant expiresAt
+    ) {}
+
+    public record ReservationRejected(
+        UUID orderId,
+        String reason
+    ) {}
+}
+
+===== D:\INPT\EventHub\backend\booking-service\src\main\java\com\eventhub\booking\application\port\out\SagaMessages.java =====
+package com.eventhub.booking.application.port.out;
+
+import java.util.UUID;
+import java.math.BigDecimal;
+import java.time.Instant;
+
+public final class SagaMessages {
+
+    private SagaMessages() {}
+
+    public record ReservationCommand(
+        UUID orderId,
+        UUID reservationId
+    ) {}
+
+    public record ReservationResult(
+        UUID orderId,
+        UUID reservationId
+    ) {}
+
+    public record ProcessPayment(
+        UUID orderId,
+        BigDecimal amount,
+        String currency,
+        String idempotencyKey
+    ) {}
+
+    public record PaymentSucceeded(
+        UUID paymentId,
+        UUID orderId,
+        BigDecimal amount,
+        String currency,
+        String providerReference,
+        Instant occurredAt
+    ) {}
+
+    public record PaymentFailed(
+        UUID paymentId,
+        UUID orderId,
+        String reason,
+        Instant occurredAt
+    ) {}
+
+    public record PaymentUnknown(
+        UUID paymentId,
+        UUID orderId,
+        String reason,
+        Instant occurredAt
+    ) {}
+
+    public record OrderResult(
+        UUID orderId,
+        UUID eventId,
+        UUID attendeeId,
+        BigDecimal amount,
+        String currency,
+        String status
+    ) {}
+}
+
+===== D:\INPT\EventHub\backend\booking-service\src\main\java\com\eventhub\booking\application\usecase\ReservationCommandProducer.java =====
+package com.eventhub.booking.application.usecase;
+
+import com.eventhub.booking.application.port.out.*;
+import com.eventhub.booking.application.port.out.ReservationMessages.*;
+import com.eventhub.booking.domain.model.Order;
+
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Component
+public class ReservationCommandProducer {
+
+    private final OutboxPort outbox;
+
+    public ReservationCommandProducer(OutboxPort outbox) {
+        this.outbox = outbox;
+    }
+
+    public void send(Order order) {
+
+        var item = order.getItems().get(0);
+
+        var command = new ReserveSeats(
+            order.getId(),
+            order.getEventId(),
+            item.ticketTypeId(),
+            item.quantity()
+        );
+
+        var message = new MessageEnvelope<>(
+            UUID.randomUUID(),
+            order.getId(),
+            null,
+            "ReserveSeats",
+            1,
+            Instant.now(),
+            command
+        );
+
+        outbox.enqueue(
+            order.getId(),
+            "eventhub.commands",
+            "event.reserve-seats",
+            message
+        );
+    }
+}
+
+===== D:\INPT\EventHub\backend\booking-service\src\main\java\com\eventhub\booking\domain\event\OrderEvents.java =====
+package com.eventhub.booking.domain.event;
+
+import com.eventhub.booking.domain.model.OrderItem;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public final class OrderEvents {
+
+    private OrderEvents() {}
+
+    public record OrderCreated(
+        UUID aggregateId,
+        UUID attendeeId,
+        UUID eventId,
+        List<OrderItem> items,
+        Instant occurredAt
+    ) implements DomainEvent {
+
+        public OrderCreated {
+            items = List.copyOf(items);
+        }
+    }
+
+    public record SeatsReserved(
+        UUID aggregateId,
+        List<OrderItem> items,
+        Instant expiresAt,
+        Instant occurredAt
+    ) implements DomainEvent {
+
+        public SeatsReserved {
+            items = List.copyOf(items);
+        }
+    }
+
+    public record OrderPaymentStarted(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record PaymentOutcomeUnknown(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record PaymentSucceeded(
+        UUID aggregateId,
+        UUID paymentId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record OrderConfirmed(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record OrderFailed(
+        UUID aggregateId,
+        String reason,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record OrderExpired(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record CancellationRequested(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record OrderCancelled(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record RefundRequested(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+
+    public record OrderRefunded(
+        UUID aggregateId,
+        Instant occurredAt
+    ) implements DomainEvent {}
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\port\out\MessageEnvelope.java =====
+package com.eventhub.event.application.port.out;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record MessageEnvelope<T>(
+    UUID messageId,
+    UUID correlationId,
+    UUID causationId,
+    String messageType,
+    int schemaVersion,
+    Instant occurredAt,
+    T payload
+) {}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\port\out\ReservationMessages.java =====
+package com.eventhub.event.application.port.out;
+
+import java.util.UUID;
+import java.time.Instant;
+import java.math.BigDecimal;
+
+public final class ReservationMessages {
+
+    private ReservationMessages() {}
+
+    public record ReserveSeats(
+        UUID orderId,
+        UUID eventId,
+        UUID ticketTypeId,
+        int quantity
+    ) {}
+
+    public record ReservationHeld(
+        UUID orderId,
+        UUID reservationId,
+        UUID ticketTypeId,
+        int quantity,
+        BigDecimal unitPrice,
+        Instant expiresAt
+    ) {}
+
+    public record ReservationRejected(
+        UUID orderId,
+        String reason
+    ) {}
+}
+
+===== D:\INPT\EventHub\backend\event-service\src\main\java\com\eventhub\event\application\port\out\SagaMessages.java =====
+package com.eventhub.event.application.port.out;
+
+import java.util.UUID;
+import java.math.BigDecimal;
+import java.time.Instant;
+
+public final class SagaMessages {
+
+    private SagaMessages() {}
+
+    public record ReservationCommand(
+        UUID orderId,
+        UUID reservationId
+    ) {}
+
+    public record ReservationResult(
+        UUID orderId,
+        UUID reservationId
+    ) {}
+
+    public record ProcessPayment(
+        UUID orderId,
+        BigDecimal amount,
+        String currency,
+        String idempotencyKey
+    ) {}
+
+    public record PaymentSucceeded(
+        UUID paymentId,
+        UUID orderId,
+        BigDecimal amount,
+        String currency,
+        String providerReference,
+        Instant occurredAt
+    ) {}
+
+    public record PaymentFailed(
+        UUID paymentId,
+        UUID orderId,
+        String reason,
+        Instant occurredAt
+    ) {}
+
+    public record PaymentUnknown(
+        UUID paymentId,
+        UUID orderId,
+        String reason,
+        Instant occurredAt
+    ) {}
+
+    public record OrderResult(
+        UUID orderId,
+        UUID eventId,
+        UUID attendeeId,
+        BigDecimal amount,
+        String currency,
+        String status
+    ) {}
+}
+
+===== D:\INPT\EventHub\backend\payment-service\src\main\java\com\eventhub\payment\application\port\out\MessageEnvelope.java =====
+package com.eventhub.payment.application.port.out;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record MessageEnvelope<T>(
+    UUID messageId,
+    UUID correlationId,
+    UUID causationId,
+    String messageType,
+    int schemaVersion,
+    Instant occurredAt,
+    T payload
+) {}
+
+
+===== D:\INPT\EventHub\backend\payment-service\src\main\java\com\eventhub\payment\application\usecase\PaymentEventProducer.java =====
+package com.eventhub.payment.application.usecase;
+
+import com.eventhub.payment.application.port.out.*;
+import com.eventhub.payment.domain.event.PaymentEvents.*;
+import com.eventhub.payment.domain.model.Payment;
+
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Component
+public class PaymentEventProducer {
+
+    private final OutboxPort outbox;
+
+    public PaymentEventProducer(OutboxPort outbox) {
+        this.outbox = outbox;
+    }
+
+    public void publish(Payment payment) {
+
+        Instant now = Instant.now();
+
+        switch (payment.status()) {
+
+            case SUCCEEDED -> enqueue(
+                payment,
+                "PaymentSucceeded",
+                "payment.succeeded",
+                new PaymentSucceeded(
+                    payment.id(),
+                    payment.orderId(),
+                    payment.amount(),
+                    payment.currency(),
+                    payment.providerReference(),
+                    now
+                )
+            );
+
+            case FAILED -> enqueue(
+                payment,
+                "PaymentFailed",
+                "payment.failed",
+                new PaymentFailed(
+                    payment.id(),
+                    payment.orderId(),
+                    payment.failureReason(),
+                    now
+                )
+            );
+
+            case UNKNOWN -> enqueue(
+                payment,
+                "PaymentUnknown",
+                "payment.unknown",
+                new PaymentUnknown(
+                    payment.id(),
+                    payment.orderId(),
+                    payment.failureReason(),
+                    now
+                )
+            );
+
+            default -> {}
+        }
+    }
+
+    private void enqueue(
+        Payment payment,
+        String type,
+        String routingKey,
+        Object payload
+    ) {
+
+        var message = new MessageEnvelope<>(
+            UUID.randomUUID(),
+            payment.orderId(),
+            null,
+            type,
+            1,
+            Instant.now(),
+            payload
+        );
+
+        outbox.enqueue(
+            payment.orderId(),
+            "eventhub.events",
+            routingKey,
+            message
+        );
+    }
+}
+
+===== D:\INPT\EventHub\backend\payment-service\src\main\java\com\eventhub\payment\domain\event\PaymentEvents.java =====
+package com.eventhub.payment.domain.event;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public final class PaymentEvents {
+
+    private PaymentEvents() {}
+
+    public record PaymentSucceeded(
+        UUID paymentId,
+        UUID orderId,
+        BigDecimal amount,
+        String currency,
+        String providerReference,
+        Instant occurredAt
+    ) {}
+
+    public record PaymentFailed(
+        UUID paymentId,
+        UUID orderId,
+        String reason,
+        Instant occurredAt
+    ) {}
+
+    public record PaymentUnknown(
+        UUID paymentId,
+        UUID orderId,
+        String reason,
+        Instant occurredAt
+    ) {}
+
+    public record RefundSucceeded(
+        UUID refundId,
+        UUID paymentId,
+        UUID orderId,
+        BigDecimal amount,
+        Instant occurredAt
+    ) {}
+}
+

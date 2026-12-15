@@ -20,13 +20,16 @@ public class EventApplicationService implements EventUseCase {
 
     private final EventRepositoryPort events;
     private final TicketTypeRepositoryPort ticketTypes;
+    private final CatalogEventProducer catalog;
 
     public EventApplicationService(
         EventRepositoryPort events,
-        TicketTypeRepositoryPort ticketTypes
+        TicketTypeRepositoryPort ticketTypes,
+        CatalogEventProducer catalog
     ) {
         this.events = events;
         this.ticketTypes = ticketTypes;
+        this.catalog = catalog;
     }
 
     @Override
@@ -44,7 +47,7 @@ public class EventApplicationService implements EventUseCase {
             Instant.now()
         );
 
-        return events.save(event);
+        return saveAndPublish(event);
     }
 
     @Override
@@ -89,7 +92,7 @@ public class EventApplicationService implements EventUseCase {
             now
         );
 
-        return events.save(updated);
+        return saveAndPublish(updated);
     }
 
     @Override
@@ -141,7 +144,7 @@ public class EventApplicationService implements EventUseCase {
             .stream()
             .anyMatch(t -> t.eventId().equals(id));
 
-        return events.save(
+        return saveAndPublish(
             event.publish(hasTicketTypes, Instant.now())
         );
     }
@@ -184,7 +187,9 @@ public class EventApplicationService implements EventUseCase {
             Instant.now()
         );
 
-        return ticketTypes.save(ticketType);
+        TicketType saved = ticketTypes.save(ticketType);
+        catalog.publishTicket(saved);
+        return saved;
     }
 
     @Override
@@ -222,6 +227,16 @@ public class EventApplicationService implements EventUseCase {
             return current;
         }
 
-        return events.save(updated);
+        return saveAndPublish(updated);
+    }
+
+    private Event saveAndPublish(Event event) {
+
+        Event saved = events.save(event);
+
+        catalog.publishEvent(saved);
+
+        return saved;
     }
 }
+
