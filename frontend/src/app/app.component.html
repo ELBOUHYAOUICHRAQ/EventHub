@@ -38,12 +38,21 @@
 
     <form (ngSubmit)="login()">
 
-      <label>Email address</label>
-      <input type="email" name="email"
-        [(ngModel)]="email" required>
+     <label for="login-email">Email</label>
 
-      <label>Password</label>
-      <input type="password" name="password"
+<input
+    id="login-email"
+    type="email"
+    [(ngModel)]="email"
+    autocomplete="email">
+        [(ngModel)]="email" required>
+<label for="login-password">Password</label>
+
+<input
+    id="login-password"
+    type="password"
+    [(ngModel)]="password"
+    autocomplete="current-password">
         [(ngModel)]="password" required>
 
       <button class="primary" [disabled]="busy">
