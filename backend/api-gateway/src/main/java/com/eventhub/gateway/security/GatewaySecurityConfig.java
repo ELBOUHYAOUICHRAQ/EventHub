@@ -32,7 +32,7 @@ public class GatewaySecurityConfig {
                 NoOpServerSecurityContextRepository.getInstance()
             )
             .authorizeExchange(auth -> auth
-                .pathMatchers("/actuator/health").permitAll()
+                .pathMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                 .pathMatchers("/api/admin/**").hasRole("ADMIN")
                 .pathMatchers("/api/dashboard/summary").hasRole("ADMIN")
                 .pathMatchers("/api/payments/test/**").denyAll()

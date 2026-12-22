@@ -1,0 +1,245 @@
+﻿{
+    "__inputs":  [
+                     {
+                         "label":  "Prometheus",
+                         "pluginId":  "prometheus",
+                         "name":  "DS_PROMETHEUS",
+                         "pluginName":  "Prometheus",
+                         "type":  "datasource"
+                     }
+                 ],
+    "schemaVersion":  39,
+    "id":  null,
+    "version":  1,
+    "panels":  [
+                   {
+                       "id":  1,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "up",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "Microservices Availability"
+                   },
+                   {
+                       "id":  2,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (rate(http_server_requests_seconds_count[1m]))",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "HTTP Requests per Second"
+                   },
+                   {
+                       "id":  3,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (rate(http_server_requests_seconds_sum[1m])) / sum by (job) (rate(http_server_requests_seconds_count[1m]))",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "Average HTTP Response Time"
+                   },
+                   {
+                       "id":  4,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m]))",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "HTTP 5xx Errors per Second"
+                   },
+                   {
+                       "id":  5,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (jvm_memory_used_bytes{area=\"heap\"})",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "JVM Heap Memory"
+                   },
+                   {
+                       "id":  6,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "process_cpu_usage * 100",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "CPU Usage"
+                   },
+                   {
+                       "id":  7,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "jvm_threads_live_threads",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "Live JVM Threads"
+                   },
+                   {
+                       "id":  8,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "hikaricp_connections_active",
+                                           "refId":  "A"
+                                       }
+                                   ],
+                       "datasource":  "${DS_PROMETHEUS}",
+                       "type":  "timeseries",
+                       "title":  "Database Active Connections"
+                   }
+               ],
+    "tags":  [
+                 "eventhub",
+                 "microservices",
+                 "monitoring"
+             ],
+    "time":  {
+                 "to":  "now",
+                 "from":  "now-15m"
+             },
+    "timezone":  "browser",
+    "refresh":  "5s",
+    "title":  "EventHub - Microservices Observability",
+    "uid":  "eventhub-monitoring"
+}

@@ -1,184 +1,273 @@
-
-# EventHub — Cloud-Native Event Booking Platform
+﻿# EventHub — Cloud-Native Event Booking Platform
 
 ## 1. Project Overview
 
-EventHub is a cloud-native application designed for event management,
-ticket reservation, payment processing, and entrance control.
+EventHub is a cloud-native event management and ticket booking
+platform based on a distributed microservices architecture.
 
-The platform allows organizers to create and publish events,
-attendees to discover events and purchase tickets, and administrators
-to moderate the platform.
+The platform allows attendees to discover events, reserve tickets,
+perform simulated payments and download PDF tickets with QR codes.
 
-This project is developed as part of the Cloud Application
-Development course.
+## 2. Architecture
 
-## 2. Problem Statement
+The application follows a microservices architecture with
+hexagonal architecture principles.
 
-Event booking platforms face several technical challenges:
+| Component | Technology | Port |
+|-----------|------------|------|
+| Frontend | Angular | 4200 |
+| API Gateway | Spring Cloud Gateway | 8080 |
+| Event Service | Spring Boot | 8081 |
+| Booking Service | Spring Boot | 8082 |
+| Payment Service | Spring Boot | 8083 |
+| Query Service | Spring Boot | 8084 |
+| Mock Payment Provider | Python | 8090 |
+| PostgreSQL | Docker | 5432 |
+| RabbitMQ | Docker | 5672 |
+| RabbitMQ Management | Docker | 15672 |
+| Prometheus | Docker | 9090 |
+| Grafana | Docker | 3000 |
+| Jaeger | Docker | 16686 |
 
-- Concurrent access to limited ticket inventory.
-- Distributed transactions between booking and payment services.
-- External payment provider failures.
-- Data consistency across microservices.
-- Asynchronous ticket generation and notifications.
-- Application scalability, security, and observability.
+## 3. Architecture Diagram
 
-EventHub addresses these challenges using cloud-native
-architectural principles and distributed system design patterns.
+```mermaid
+flowchart TD
+    U[Attendee] --> A[Angular Frontend]
+    A --> G[API Gateway]
+    A --> AUTH[Supabase Auth]
+    G --> E[Event Service]
+    G --> B[Booking Service]
+    G --> P[Payment Service]
+    G --> Q[Query Service]
 
-## 3. Project Objectives
+    E --> ED[(Event DB)]
+    B --> BD[(Booking DB)]
+    P --> PD[(Payment DB)]
+    Q --> QD[(Query DB)]
 
-- Design a distributed microservices architecture.
-- Apply Hexagonal Architecture to business services.
-- Prevent ticket overselling under concurrent requests.
-- Ensure consistency between bookings, payments, and tickets.
-- Implement Event Sourcing for orders and tickets.
-- Implement CQRS and event replay.
-- Coordinate distributed transactions using the Saga Pattern.
-- Integrate Backend-as-a-Service (BaaS).
-- Implement event-driven Function-as-a-Service (FaaS).
-- Apply resilience and observability patterns.
-- Follow the Twelve-Factor App principles.
-- Validate the application through automated tests.
+    E <--> R[RabbitMQ]
+    B <--> R
+    P <--> R
+    R --> Q
 
-## 4. System Actors
+    P --> MP[Mock Payment Provider]
 
-| Actor | Responsibilities |
-|-------|------------------|
-| Attendee | Search events, reserve tickets, pay, download tickets, cancel orders |
-| Organizer | Create events, manage tickets, monitor sales, validate tickets |
-| Administrator | Moderate events and manage users |
-| Payment Provider | Process simulated payments and refunds |
-| Notification Provider | Send confirmations, reminders, and cancellation notifications |
-
-## 5. Proposed Architecture
-
-EventHub is based on four business microservices.
-
-| Service | Responsibility |
-|---------|----------------|
-| Event Service | Event management, ticket types, inventory, reservations |
-| Booking Service | Orders, Saga orchestration, tickets, check-in |
-| Payment Service | Payment processing, refunds, external provider integration |
-| Query Service | CQRS read models, sales statistics, organizer dashboard |
-| API Gateway | Request routing and authentication |
-
-Each business microservice owns its database.
-
-The application uses both synchronous REST communication
-and asynchronous messaging through RabbitMQ.
-
-## 6. Technology Stack
-
-| Component | Technology |
-|-----------|------------|
-| Backend | Java 17, Spring Boot |
-| Frontend | Angular |
-| API Gateway | Spring Cloud Gateway |
-| Database | PostgreSQL |
-| Message Broker | RabbitMQ |
-| Authentication BaaS | Supabase Auth |
-| Storage BaaS | Supabase Storage |
-| Profile Database BaaS | Supabase Database |
-| FaaS | Event-driven ticket generator |
-| Resilience | Resilience4j |
-| Distributed Tracing | OpenTelemetry, Jaeger |
-| Monitoring | Prometheus, Grafana |
-| API Documentation | OpenAPI, Swagger |
-| Testing | JUnit, Mockito, Testcontainers |
-| Local Environment | Docker Compose |
-| Version Control | Git, GitHub |
-
-## 7. Architectural Patterns
-
-The project plans to implement the following patterns:
-
-- Microservices Architecture
-- Database per Service
-- API Gateway
-- Hexagonal Architecture
-- Event Sourcing
-- CQRS
-- Saga Orchestration
-- Transactional Outbox
-- Idempotent Consumer
-- Circuit Breaker
-- Retry with Exponential Backoff
-- Timeout
-- Strategy Pattern
-- Adapter Pattern
-- Repository Pattern
-- Factory Pattern
-
-## 8. Project Structure
-
-```text
-EventHub/
-├── backend/
-│   ├── api-gateway/
-│   ├── event-service/
-│   ├── booking-service/
-│   ├── payment-service/
-│   └── query-service/
-├── frontend/
-├── functions/
-├── observability/
-├── docs/
-│   ├── diagrams/
-│   ├── screenshots/
-│   ├── adr/
-│   ├── requirements.md
-│   ├── business-rules.md
-│   ├── architecture.md
-│   ├── data-model.md
-│   ├── event-catalog.md
-│   └── slo.md
-├── scripts/
-├── tests/
-├── .gitignore
-└── README.md
+    R --> T[Ticket Generator Consumer]
+    T --> F[Supabase Edge Function]
+    F --> S[Supabase Storage]
+    S --> A
 ```
 
-## 9. Documentation
+## 4. Architectural Patterns
 
-- [Requirements](docs/requirements.md)
-- [Business Rules](docs/business-rules.md)
-- [Architecture](docs/architecture.md)
-- [Data Model](docs/data-model.md)
-- [Event Catalog](docs/event-catalog.md)
-- [Service Level Objectives](docs/slo.md)
-- [Architecture Decision Records](docs/adr/)
-- [Diagrams](docs/diagrams/)
+- Microservices Architecture
+- Hexagonal Architecture
+- Database per Service
+- API Gateway
+- Event-Driven Architecture
+- Saga Orchestration
+- Transactional Outbox
+- CQRS
+- Event Sourcing concepts
+- Idempotent Message Processing
+- Backend as a Service
+- Function as a Service
 
-## 10. Installation and Execution
+## 5. Technology Stack
 
-Installation, configuration, execution, and testing instructions
-will be added during the implementation phase.
+### Backend
+- Java
+- Spring Boot
+- Spring Cloud Gateway
+- Spring Security
+- Spring Data JPA
+- Maven
+- PostgreSQL
+- RabbitMQ
 
-The final application will support local execution using
-Docker Compose.
+### Frontend
+- Angular
+- TypeScript
+- HTML and CSS
+- Supabase JavaScript SDK
 
-## 11. Development Status
+### Cloud Services
+- Supabase Authentication
+- Supabase Storage
+- Supabase Edge Functions
+- Python RabbitMQ Consumer
 
-- [ ] Requirements analysis and architecture design
-- [ ] Project initialization
-- [ ] Event Service
-- [ ] Authentication and BaaS integration
-- [ ] Concurrent reservation management
-- [ ] Booking Service and Event Sourcing
-- [ ] RabbitMQ and Payment Service
-- [ ] Saga orchestration
-- [ ] Ticket generation and FaaS
-- [ ] CQRS and Event Replay
-- [ ] Resilience and Observability
-- [ ] Angular Frontend
-- [ ] Integration and Automated Testing
-- [ ] Final Report
-- [ ] Final Demonstration
+### Observability
+- Spring Boot Actuator
+- Micrometer
+- Prometheus
+- Grafana
+- OpenTelemetry
+- Jaeger
 
-## 12. Author
+### Quality and DevOps
+- Docker Compose
+- Git and GitHub
+- JUnit
+- JaCoCo
+- GitHub Actions
 
-**Ichraq Elbouhyaoui**
+## 6. Security
 
-Cloud Application Development — Academic Project
+Authentication is implemented using Supabase Auth and JWT tokens.
+
+The application defines three roles:
+
+- ATTENDEE
+- ORGANIZER
+- ADMIN
+
+Spring Security protects backend endpoints and implements
+role-based access control.
+
+Ticket files are stored in a private Supabase Storage bucket.
+Storage policies are intended to restrict access to ticket owners.
+
+Environment secrets must never be committed to Git.
+
+## 7. Booking and Payment Workflow
+
+1. The attendee authenticates.
+2. The attendee selects a published event.
+3. The Booking Service creates an order.
+4. The Saga orchestrator coordinates the payment workflow.
+5. The Payment Service communicates with the mock payment provider.
+6. The reservation is confirmed after successful payment.
+7. An order.confirmed event is published through RabbitMQ.
+8. The ticket generator invokes the Supabase Edge Function.
+9. A PDF ticket containing a QR code is generated.
+10. The attendee downloads the ticket.
+
+## 8. Running the Project
+
+### Prerequisites
+
+- Java 21
+- Node.js and npm
+- Python 3
+- Docker Desktop
+- Git
+- A configured Supabase project
+
+### Infrastructure
+
+Start PostgreSQL and RabbitMQ:
+
+    docker compose up -d
+
+Start the monitoring infrastructure:
+
+    docker compose -p eventhub-monitoring -f docker-compose.monitoring.yml up -d
+
+### Environment
+
+Create a local .env file using the project configuration.
+
+Required Supabase variables include:
+
+    SUPABASE_URL
+    SUPABASE_PUBLISHABLE_KEY
+    SUPABASE_JWT_ISSUER
+    SUPABASE_JWKS_URI
+    TICKET_GENERATOR_SECRET
+
+Configure the database, RabbitMQ and payment provider settings
+according to the backend application configuration.
+
+### Backend
+
+Load the environment variables in each PowerShell session:
+
+    . .\scripts\load-env.ps1
+
+Enable the observability profile:
+
+    $env:SPRING_PROFILES_INCLUDE = "observability"
+
+For the Query Service:
+
+    $env:QUERY_CONSUMER_ENABLED = "true"
+
+Start each microservice from its directory:
+
+    .\mvnw.cmd spring-boot:run
+
+Start the mock payment provider before testing payments.
+
+### Ticket Generator
+
+From serverless/ticket-generator:
+
+    py -3.10 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+    .\.venv\Scripts\python.exe consumer.py
+
+The generate-ticket Edge Function must be deployed to Supabase
+and configured with the corresponding server-side secret.
+
+### Frontend
+
+From the frontend directory:
+
+    npm ci
+    npx ng serve --port=4200 --proxy-config=proxy.conf.json
+
+Application URL:
+
+    http://localhost:4200
+
+## 9. Monitoring
+
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3000
+- Jaeger: http://localhost:16686
+- RabbitMQ: http://localhost:15672
+
+The Grafana dashboard JSON is available under:
+
+    monitoring/grafana/dashboards/
+
+## 10. Testing
+
+Run the Maven tests from each backend service:
+
+    .\mvnw.cmd test
+
+Run the local availability smoke test:
+
+    powershell.exe -File scripts/smoke-test.ps1
+
+JaCoCo reports, when generated, are available under:
+
+    target/site/jacoco/index.html
+
+## 11. Continuous Integration
+
+The GitHub Actions workflow builds the five backend services
+and the Angular frontend.
+
+The initial workflow focuses on compilation and packaging.
+Full integration testing in CI requires external service configuration.
+
+## 12. Current Limitations
+
+- Payments use a simulated external provider.
+- Automated tests primarily validate Spring application startup.
+- Advanced business and failure scenario tests remain necessary.
+- Organizer functionality and authorization require further validation.
+- Payment reconciliation requires further testing.
+- QR code entrance validation is not fully implemented.
+- Monitoring endpoints are configured for local demonstration.
+- Production deployment and security hardening remain future work.
+
+## 13. Academic Project
+
+Cloud Application Development — INPT
+
+Author: Ichraq Elbouhyaoui

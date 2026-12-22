@@ -34,14 +34,13 @@ public class SecurityConfig {
                 )
             )
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
 
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
 .requestMatchers("/api/events/reservations/**").denyAll()
 .requestMatchers(HttpMethod.GET, "/api/events/test")
     .hasAnyRole("ATTENDEE", "ORGANIZER", "ADMIN")
-.requestMatchers(HttpMethod.GET, "/api/events/**")
-    .hasRole("ADMIN")
+.requestMatchers(HttpMethod.GET, "/api/events/**").hasAnyRole("ATTENDEE", "ORGANIZER", "ADMIN")
 .requestMatchers(HttpMethod.POST, "/api/events")
     .hasRole("ORGANIZER")
 .requestMatchers(HttpMethod.POST, "/api/events/**")

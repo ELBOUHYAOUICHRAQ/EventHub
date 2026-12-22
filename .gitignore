@@ -80,3 +80,6 @@ Desktop.ini
 mock-payment-provider/*.db
 mock-payment-provider/*.db-*
 mock-payment-provider/__pycache__/
+**/startup-error.txt
+**/*inspection.txt
+**/event-ownership.txt

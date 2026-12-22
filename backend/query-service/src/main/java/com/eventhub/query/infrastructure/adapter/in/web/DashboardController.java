@@ -2,7 +2,9 @@ package com.eventhub.query.infrastructure.adapter.in.web;
 
 import com.eventhub.query.application.port.in.QueryUseCase;
 import com.eventhub.query.domain.model.*;
+import com.eventhub.query.security.OwnershipSecurity;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -32,6 +34,8 @@ public class DashboardController {
     public List<OrderReadModel> orders(
         @PathVariable UUID attendeeId
     ) {
+        OwnershipSecurity.requireOwnerOrAdmin(attendeeId);
+
         return queries.ordersByAttendee(attendeeId);
     }
 
@@ -39,6 +43,24 @@ public class DashboardController {
     public List<PaymentReadModel> payments(
         @PathVariable UUID orderId
     ) {
+        if (!OwnershipSecurity.isAdmin()) {
+
+            boolean ownsOrder = queries
+                .ordersByAttendee(
+                    OwnershipSecurity.currentUserId()
+                )
+                .stream()
+                .anyMatch(order ->
+                    order.id().equals(orderId)
+                );
+
+            if (!ownsOrder) {
+                throw new AccessDeniedException(
+                    "Access denied"
+                );
+            }
+        }
+
         return queries.paymentsByOrder(orderId);
     }
 }

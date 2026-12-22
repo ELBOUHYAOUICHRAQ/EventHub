@@ -34,14 +34,23 @@ public class SecurityConfig {
                 )
             )
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
 
-                .requestMatchers(HttpMethod.GET, "/api/orders/test")
+.requestMatchers(HttpMethod.GET, "/api/orders/test")
     .hasAnyRole("ATTENDEE", "ORGANIZER", "ADMIN")
-.requestMatchers("/api/orders/**")
-    .denyAll()
 
-                .anyRequest().denyAll()
+.requestMatchers("/api/orders/*/history").denyAll()
+
+.requestMatchers(HttpMethod.POST, "/api/orders")
+    .hasRole("ATTENDEE")
+
+.requestMatchers(HttpMethod.POST, "/api/orders/*/pay")
+    .hasRole("ATTENDEE")
+
+.requestMatchers(HttpMethod.GET, "/api/orders/*")
+    .hasAnyRole("ATTENDEE", "ADMIN")
+
+.anyRequest().denyAll()
             )
             .oauth2ResourceServer(oauth -> oauth
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(token -> {

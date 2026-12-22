@@ -4,6 +4,7 @@ import com.eventhub.event.application.port.in.EventCommand;
 
 import java.time.Instant;
 import java.util.UUID;
+import com.eventhub.event.security.OwnershipSecurity;
 
 public record EventRequest(
     UUID organizerId,
@@ -19,7 +20,7 @@ public record EventRequest(
     public EventCommand toCommand() {
 
         return new EventCommand(
-            organizerId,
+            OwnershipSecurity.currentUserId(),
             title,
             description,
             city,

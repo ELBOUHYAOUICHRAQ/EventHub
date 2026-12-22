@@ -27,7 +27,7 @@ public class SagaController {
     @PostMapping("/{id}/pay")
     public Order pay(@PathVariable UUID id) {
 
-        Order order = booking.get(id);
+        var order = booking.get(id);
 
         OwnershipSecurity.requireOwner(
             order.getAttendeeId()

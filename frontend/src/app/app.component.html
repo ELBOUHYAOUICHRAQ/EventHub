@@ -1,0 +1,200 @@
+﻿<nav>
+  <div class="brand">EventHub</div>
+
+  <div *ngIf="user" class="links">
+
+    <span class="role">{{ role }}</span>
+
+    <button (click)="loadEvents()" [disabled]="busy">
+      Events
+    </button>
+
+    <button *ngIf="role === 'ATTENDEE'"
+      (click)="loadOrders()" [disabled]="busy">
+      My Tickets
+    </button>
+
+    <button *ngIf="role === 'ADMIN'"
+      (click)="loadAdmin()" [disabled]="busy">
+      Dashboard
+    </button>
+
+    <button (click)="logout()" [disabled]="busy">
+      Logout
+    </button>
+
+  </div>
+</nav>
+
+<main>
+
+  <div *ngIf="!user" class="login card">
+
+    <span class="tag">CLOUD EVENT PLATFORM</span>
+
+    <h1>Welcome to EventHub</h1>
+
+    <p>Discover events and book your next experience.</p>
+
+    <form (ngSubmit)="login()">
+
+      <label>Email address</label>
+      <input type="email" name="email"
+        [(ngModel)]="email" required>
+
+      <label>Password</label>
+      <input type="password" name="password"
+        [(ngModel)]="password" required>
+
+      <button class="primary" [disabled]="busy">
+        {{ busy ? 'Signing in...' : 'Sign in' }}
+      </button>
+
+    </form>
+  </div>
+
+  <div *ngIf="user">
+
+    <div *ngIf="page === 'events'">
+
+      <div class="hero">
+        <span>EVENTHUB EXPERIENCE</span>
+        <h1>Discover your next event.</h1>
+        <p>Explore, reserve and enjoy.</p>
+      </div>
+
+      <h2>Available Events</h2>
+
+      <div class="grid">
+
+        <div class="card" *ngFor="let event of events">
+
+          <span class="tag">{{ event.category }}</span>
+
+          <h2>{{ event.title }}</h2>
+
+          <p>{{ event.description }}</p>
+
+          <p>{{ event.city }} - {{ event.venue }}</p>
+
+          <p>{{ event.startDate | date:'medium' }}</p>
+
+          <button class="primary"
+            (click)="selectEvent(event)" [disabled]="busy">
+            View Event
+          </button>
+
+        </div>
+      </div>
+
+      <p *ngIf="!events.length">No published events.</p>
+
+    </div>
+
+    <div *ngIf="page === 'details' && selectedEvent">
+
+      <button (click)="loadEvents()" [disabled]="busy">
+        Back to events
+      </button>
+
+      <h1>{{ selectedEvent.title }}</h1>
+      <p>{{ selectedEvent.description }}</p>
+
+      <h2>Available Tickets</h2>
+
+      <div class="grid">
+
+        <div class="card" *ngFor="let ticket of tickets">
+
+          <h3>{{ ticket.name }}</h3>
+
+          <p>{{ ticket.price }} {{ ticket.currency }}</p>
+
+          <button class="primary"
+            *ngIf="role === 'ATTENDEE'"
+            (click)="reserve(ticket)"
+            [disabled]="busy || !!order">
+            Reserve Ticket
+          </button>
+
+        </div>
+      </div>
+
+      <div class="card" *ngIf="order">
+
+        <h2>Your Reservation</h2>
+
+        <p>Order: {{ order.id }}</p>
+
+        <p>Total: {{ order.totalAmount }} {{ order.currency }}</p>
+
+        <span class="tag">{{ order.status }}</span>
+
+        <p>
+          <button class="primary" (click)="pay()"
+            [disabled]="busy ||
+              ['CONFIRMED','FAILED','PAYMENT_PENDING',
+               'PAYMENT_UNKNOWN'].includes(order.status)">
+            Pay Now
+          </button>
+
+          <button (click)="refreshOrder()" [disabled]="busy">
+            Refresh Status
+          </button>
+
+          <button *ngIf="order.status === 'CONFIRMED'"
+            (click)="download(order.id)" [disabled]="busy">
+            Download PDF
+          </button>
+        </p>
+
+      </div>
+    </div>
+
+    <div *ngIf="page === 'orders'">
+
+      <h1>My Orders and Tickets</h1>
+
+      <div class="grid">
+
+        <div class="card" *ngFor="let item of orders">
+
+          <h3>EventHub Reservation</h3>
+
+          <p>{{ item.id }}</p>
+
+          <span class="tag">{{ item.status }}</span>
+
+          <p>{{ item.totalAmount }} {{ item.currency }}</p>
+
+          <button class="primary"
+            *ngIf="item.status === 'CONFIRMED'"
+            (click)="download(item.id)" [disabled]="busy">
+            Download PDF
+          </button>
+
+        </div>
+      </div>
+
+      <p *ngIf="!orders.length">No orders found.</p>
+    </div>
+
+    <div *ngIf="page === 'admin'">
+
+      <h1>Administration Dashboard</h1>
+
+      <p>CQRS Analytics and Business Monitoring</p>
+
+      <div class="card">
+        <pre>{{ summary | json }}</pre>
+      </div>
+
+    </div>
+
+  </div>
+
+  <p class="success" *ngIf="message">{{ message }}</p>
+  <p class="error" *ngIf="error">{{ error }}</p>
+  <p *ngIf="busy">Processing...</p>
+
+</main>

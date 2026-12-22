@@ -34,7 +34,7 @@ public class SecurityConfig {
                 )
             )
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
 
                 .requestMatchers("/api/payments/test/**").denyAll()
 .requestMatchers(HttpMethod.GET, "/api/payments/**")
