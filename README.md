@@ -29,33 +29,35 @@ hexagonal architecture principles.
 | Grafana | Docker | 3000 |
 | Jaeger | Docker | 16686 |
 
-## 3. Architecture Diagram
-
 ```mermaid
-flowchart TD
-    U[Attendee] --> A[Angular Frontend]
-    A --> G[API Gateway]
-    A --> AUTH[Supabase Auth]
-    G --> E[Event Service]
-    G --> B[Booking Service]
-    G --> P[Payment Service]
-    G --> Q[Query Service]
+graph TD
+    U["Attendee"] --> A["Angular Frontend"]
+    A --> G["API Gateway"]
+    A --> AUTH["Supabase Auth"]
 
-    E --> ED[(Event DB)]
-    B --> BD[(Booking DB)]
-    P --> PD[(Payment DB)]
-    Q --> QD[(Query DB)]
+    G --> E["Event Service"]
+    G --> B["Booking Service"]
+    G --> P["Payment Service"]
+    G --> Q["Query Service"]
 
-    E <--> R[RabbitMQ]
-    B <--> R
-    P <--> R
+    E --> ED[("Event DB")]
+    B --> BD[("Booking DB")]
+    P --> PD[("Payment DB")]
+    Q --> QD[("Query DB")]
+
+    E --> R["RabbitMQ"]
+    R --> E
+    B --> R
+    R --> B
+    P --> R
+    R --> P
     R --> Q
 
-    P --> MP[Mock Payment Provider]
+    P --> MP["Mock Payment Provider"]
 
-    R --> T[Ticket Generator Consumer]
-    T --> F[Supabase Edge Function]
-    F --> S[Supabase Storage]
+    R --> T["Python Ticket Consumer"]
+    T --> F["Supabase Edge Function"]
+    F --> S["Supabase Storage"]
     S --> A
 ```
 
